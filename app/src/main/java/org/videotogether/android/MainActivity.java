@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.net.Uri;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
+    private Button fullscreenExitButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
@@ -181,6 +183,16 @@ public class MainActivity extends Activity {
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
+        fullscreenExitButton = new Button(this);
+        fullscreenExitButton.setText("退出全屏");
+        fullscreenExitButton.setVisibility(View.GONE);
+        FrameLayout.LayoutParams fullscreenButtonParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        int fullscreenButtonMargin = (int) (12 * getResources().getDisplayMetrics().density);
+        fullscreenButtonParams.setMargins(fullscreenButtonMargin, fullscreenButtonMargin,
+                fullscreenButtonMargin, fullscreenButtonMargin);
+        playerView.addView(fullscreenExitButton, fullscreenButtonParams);
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
@@ -199,6 +211,7 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
+        fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
@@ -209,6 +222,7 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controls.setVisibility(View.GONE);
+        fullscreenExitButton.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -223,6 +237,7 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
+        fullscreenExitButton.setVisibility(View.GONE);
         controls.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
