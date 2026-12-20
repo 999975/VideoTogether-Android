@@ -13,4 +13,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "VideoTogetherAndroid"
+setBinding(new Binding([gradle: this]))
+evaluate(new File(settingsDir, "flutter/.android/include_flutter.groovy"))
 include(":app")
