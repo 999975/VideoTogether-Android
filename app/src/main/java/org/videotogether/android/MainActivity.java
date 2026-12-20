@@ -119,16 +119,16 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         // Keep the Activity window and its content at the full available size.
-        // Black fills any unused area without presenting it as a white margin.
-        getWindow().setBackgroundDrawableResource(android.R.color.black);
+        // Use white for the app background; keep the video surface itself black.
+        getWindow().setBackgroundDrawableResource(android.R.color.white);
         getWindow().setLayout(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
-        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+        getWindow().getDecorView().setBackgroundColor(Color.WHITE);
 
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
+        root.setBackgroundColor(Color.WHITE);
         root.setPadding(0, 0, 0, 0);
 
         controlsScroll = new ScrollView(this);
