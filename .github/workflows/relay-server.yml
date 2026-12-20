@@ -16,6 +16,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
+          cache: false
       - name: Compile relay
-        working-directory: relay-server
-        run: go build -trimpath -o relay .
+        run: cd relay-server && go build -trimpath -o relay .
