@@ -85,8 +85,9 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
-    // Estimated server-minus-device monotonic-clock offset, calibrated via /timestamp.
-    private volatile double serverClockOffsetSeconds = 0;
+    // Server Unix time anchored to Android's monotonic clock at calibration.
+    private volatile double serverClockAnchorServerSeconds = 0;
+    private volatile long serverClockAnchorElapsedMs = 0;
     private volatile boolean serverClockSynced = false;
 
     private final Runnable roomHeartbeat = new Runnable() {
@@ -604,15 +605,14 @@ public class MainActivity extends Activity {
                     double serverTimestamp = body.optDouble("timestamp", 0);
                     long requestEnd = android.os.SystemClock.elapsedRealtime();
                     if (serverTimestamp <= 0 || requestEnd < requestStart) return;
-                    // Use monotonic elapsed time on both ends of the estimate.
-                    // A manual device clock correction after calibration must
-                    // not shift the estimated server time.
-                    double midpoint = (requestStart + (requestEnd - requestStart) / 2.0) / 1000.0;
-                    double offset = serverTimestamp - midpoint;
-                    if (Math.abs(offset) <= 86400) {
-                        serverClockOffsetSeconds = offset;
-                        serverClockSynced = true;
-                    }
+                    // The response timestamp is Unix time, whereas elapsedRealtime()
+                    // is time since boot. Never subtract these different time bases.
+                    // Anchor the server timestamp to the monotonic request midpoint;
+                    // subsequent estimates then survive wall-clock changes.
+                    long midpointElapsedMs = requestStart + (requestEnd - requestStart) / 2;
+                    serverClockAnchorServerSeconds = serverTimestamp;
+                    serverClockAnchorElapsedMs = midpointElapsedMs;
+                    serverClockSynced = true;
                 } catch (Exception ignored) { }
             }
         });
@@ -651,8 +651,8 @@ public class MainActivity extends Activity {
         // trail the host. Bound the correction to reject stale/outlier packets.
         double updateServerTime = data.optDouble("lastUpdateServerTime", 0);
         if (!paused && serverClockSynced && updateServerTime > 0) {
-            double estimatedServerNow = android.os.SystemClock.elapsedRealtime() / 1000.0
-                    + serverClockOffsetSeconds;
+            double estimatedServerNow = serverClockAnchorServerSeconds
+                    + (android.os.SystemClock.elapsedRealtime() - serverClockAnchorElapsedMs) / 1000.0;
             double ageSeconds = Math.max(0, Math.min(10, estimatedServerNow - updateServerTime));
             roomPosition += ageSeconds * Math.max(0.25, Math.min(4.0,
                     data.optDouble("playbackRate", 1.0)));
