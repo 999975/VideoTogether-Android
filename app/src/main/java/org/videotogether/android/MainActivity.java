@@ -425,8 +425,8 @@ public class MainActivity extends Activity {
                     if ("member".equals(role)) {
                         try {
                             JSONObject data = new JSONObject();
-                            data.put("roomName", roomName);
-                            data.put("roomPassword", roomPassword);
+                            data.put("name", roomName);
+                            data.put("password", roomPassword);
                             sendMessage("/room/join", data);
                         } catch (Exception ignored) { }
                     } else {
