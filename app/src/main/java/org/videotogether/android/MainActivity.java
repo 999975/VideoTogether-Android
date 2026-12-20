@@ -381,6 +381,7 @@ public class MainActivity extends Activity {
         private final DataSource upstream;
         private ByteArrayInputStream playlistStream;
         private android.net.Uri openedUri;
+        private long playlistBytesRemaining = -1;
 
         RoomRelayDataSource(DataSource upstream) { this.upstream = upstream; }
 
@@ -411,9 +412,17 @@ public class MainActivity extends Activity {
                 }
                 if (content == null || content.isEmpty()) throw new IOException("房主未返回 HLS 播放列表");
                 byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                long position = Math.max(0, dataSpec.position);
+                if (position > bytes.length) throw new IOException("HLS 播放列表请求位置超出内容长度");
                 playlistStream = new ByteArrayInputStream(bytes);
+                long skipped = playlistStream.skip(position);
+                if (skipped != position) throw new IOException("无法定位 HLS 播放列表读取位置");
+                long available = bytes.length - position;
+                playlistBytesRemaining = dataSpec.length == androidx.media3.common.C.LENGTH_UNSET
+                        ? available : Math.min(available, dataSpec.length);
+                playlistStream = new LimitedInputStream(playlistStream, playlistBytesRemaining);
                 openedUri = dataSpec.uri;
-                return bytes.length;
+                return playlistBytesRemaining;
             }
             return upstream.open(dataSpec);
         }
@@ -439,10 +448,38 @@ public class MainActivity extends Activity {
                 playlistStream.close();
                 playlistStream = null;
                 openedUri = null;
+                playlistBytesRemaining = -1;
             } else {
                 upstream.close();
             }
         }
+    }
+
+    private static final class LimitedInputStream extends java.io.InputStream {
+        private final java.io.InputStream delegate;
+        private long remaining;
+
+        LimitedInputStream(java.io.InputStream delegate, long limit) {
+            this.delegate = delegate;
+            this.remaining = Math.max(0, limit);
+        }
+
+        @Override public int read() throws IOException {
+            if (remaining <= 0) return -1;
+            int value = delegate.read();
+            if (value >= 0) remaining--;
+            return value;
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (remaining <= 0) return -1;
+            int allowed = (int) Math.min((long) length, remaining);
+            int count = delegate.read(buffer, offset, allowed);
+            if (count > 0) remaining -= count;
+            return count;
+        }
+
+        @Override public void close() throws IOException { delegate.close(); }
     }
 
     // Live HLS playlists change over time. Keep relayed playlist text fresh.
