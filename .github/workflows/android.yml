@@ -33,6 +33,9 @@ jobs:
       - name: Generate Flutter module host project
         run: |
           flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub /tmp/vt_flutter_module
+          cd /tmp/vt_flutter_module
+          flutter pub get
+          cd -
           test -f /tmp/vt_flutter_module/.android/include_flutter.groovy
           rm -rf flutter/.android
           cp -R /tmp/vt_flutter_module/.android flutter/.android
