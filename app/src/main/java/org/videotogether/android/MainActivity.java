@@ -72,6 +72,10 @@ public class MainActivity extends Activity {
     private OkHttpClient http;
     private WebSocket socket;
     private String role = "";
+    private int socketGeneration = 0;
+    private int reconnectAttempts = 0;
+    private boolean leavingRoom = false;
+    private Runnable reconnectTask;
     private String roomName = "", roomPassword = "";
     private final String tempUser = UUID.randomUUID().toString();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -383,18 +387,36 @@ public class MainActivity extends Activity {
     }
 
     private void connectSocket() {
-        if (socket != null) socket.close(1000, "reconnect");
+        leavingRoom = false;
+        reconnectAttempts = 0;
+        if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
+        connectSocketInternal();
+    }
+
+    private void connectSocketInternal() {
+        final int generation = ++socketGeneration;
+        WebSocket previous = socket;
+        socket = null;
+        if (previous != null) previous.cancel();
+
         Request request = new Request.Builder()
                 .url("wss://vt.panghair.com:5000/ws?language=zh-cn").build();
-        socket = http.newWebSocket(request, new WebSocketListener() {
+        WebSocket newSocket = http.newWebSocket(request, new WebSocketListener() {
             @Override public void onOpen(WebSocket webSocket, Response response) {
                 runOnUiThread(() -> {
+                    if (generation != socketGeneration || leavingRoom || role.isEmpty()) {
+                        webSocket.close(1000, "stale connection");
+                        return;
+                    }
+                    socket = webSocket;
+                    reconnectAttempts = 0;
+                    if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
                     if ("member".equals(role)) {
                         try {
                             JSONObject data = new JSONObject();
                             data.put("name", roomName);
                             data.put("password", roomPassword);
-                            sendMessage(" /room/join".trim(), data);
+                            sendMessage("/room/join", data);
                         } catch (Exception ignored) { }
                     } else {
                         sendRoomState();
@@ -405,16 +427,39 @@ public class MainActivity extends Activity {
                 });
             }
             @Override public void onMessage(WebSocket webSocket, String message) {
+                if (generation != socketGeneration || leavingRoom) return;
                 String[] lines = message.split("\\n");
                 for (String line : lines) handleRoomMessage(line);
             }
             @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-                runOnUiThread(() -> status.setText("房间连接失败：" + t.getMessage()));
+                runOnUiThread(() -> {
+                    if (generation != socketGeneration || leavingRoom || role.isEmpty()) return;
+                    if (socket == webSocket) socket = null;
+                    status.setText("房间连接中断：" + t.getMessage());
+                    scheduleRoomReconnect();
+                });
             }
             @Override public void onClosed(WebSocket webSocket, int code, String reason) {
-                runOnUiThread(() -> status.setText("房间连接已关闭。"));
+                runOnUiThread(() -> {
+                    if (generation != socketGeneration || leavingRoom || role.isEmpty()) return;
+                    if (socket == webSocket) socket = null;
+                    status.setText("房间连接已关闭，准备重新连接…");
+                    scheduleRoomReconnect();
+                });
             }
         });
+        socket = newSocket;
+    }
+
+    private void scheduleRoomReconnect() {
+        if (leavingRoom || role.isEmpty() || isFinishing()) return;
+        if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
+        int exponent = Math.min(reconnectAttempts, 5);
+        long delayMs = Math.min(30000L, 1000L * (1L << exponent));
+        reconnectAttempts++;
+        status.setText("房间连接中断，" + (delayMs / 1000) + " 秒后自动重连（第 " + reconnectAttempts + " 次）…");
+        reconnectTask = this::connectSocketInternal;
+        handler.postDelayed(reconnectTask, delayMs);
     }
 
     private void sendMessage(String method, JSONObject data) {
