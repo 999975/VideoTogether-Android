@@ -184,13 +184,16 @@ class VideoTogetherRoomClient {
     required bool paused,
     double playbackRate = 1.0,
   }) {
+    final shouldSendImmediately = _videoUrl != url || _paused != paused;
     _videoUrl = url;
     _currentTime = currentTime.isFinite && currentTime > 0 ? currentTime : 0;
     _paused = paused;
     _playbackRate = playbackRate.isFinite && playbackRate >= 0.25 && playbackRate <= 4
         ? playbackRate
         : 1.0;
-    if (_role == VideoTogetherRoomRole.host) _sendHostState();
+    if (_role == VideoTogetherRoomRole.host && shouldSendImmediately) {
+      _sendHostState();
+    }
   }
 
   void _sendHostState() {
