@@ -1,20 +1,23 @@
 # VideoTogether Android
 
-Experimental native Android port scaffold and playback prototype.
+Experimental native Android client prototype based on the public VideoTogether room protocol.
 
-## Compatibility target
+## Compatibility
 - Minimum Android version: Android 7.0 (API 24)
-- ABI target: ARMv7 and ARM64 (Java playback code is ABI-independent)
-- One APK target for Android 7.0 and newer devices
+- Java implementation; supports ARMv7 and ARM64 devices
+- One APK target for Android 7.0 and newer
 
-## Playback and cache prototype
-- Plays direct HTTP(S) MP4 and HLS (m3u8) video URLs.
-- Uses AndroidX Media3 ExoPlayer with a 15–60 second playback buffer.
-- Caches streamed media data on disk with a 512 MB least-recently-used limit.
-- Cache is temporary application cache and may be cleared by Android; this is not offline download storage.
+## Current prototype features
+- Direct HTTP(S) MP4 and HLS (m3u8) playback using AndroidX Media3.
+- Automatic playback buffering and disk cache with a 512 MB least-recently-used limit. This is temporary cache, not offline download storage.
+- Initial VideoTogether room create/join interface using the upstream WebSocket service.
+- Host sends playback state periodically; room members apply URL, seek position, pause/play and playback speed updates.
 
-## Current status and limitations
-This is not yet a complete VideoTogether client. The upstream project is a browser extension; its room creation/joining, signaling, and synchronized playback logic still need to be ported. The current player accepts direct video URLs, not arbitrary video website pages. HLS caching depends on the stream's segment behavior and server support.
+## Known limitations
+- This is an early protocol integration and has not yet been tested against the live VideoTogether service or on physical devices.
+- It currently plays direct media URLs only; it does not extract video URLs from arbitrary streaming websites.
+- Voice chat, chat messages, HLS URL relay, advanced member loading coordination and some upstream extension behaviors are not implemented.
+- Room synchronization may need protocol adjustments after real-device testing.
 
 ## Build
-GitHub Actions builds a debug APK on every push to `main`, and can also be started manually from the Actions tab.
+GitHub Actions builds a debug APK on every push to `main`. Open the Actions run and download the `VideoTogether-Android-debug` artifact.
