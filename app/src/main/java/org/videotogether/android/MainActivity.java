@@ -603,7 +603,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> status.setText("房间操作失败：" + error));
                 return;
             }
-            if (!"/room/update".equals(method) && !"/room/join".equals(method)) {
+            if (!"/room/update".equals(method) && !"/room/join".equals(method)
+                    && !"/room/update_member".equals(method)) {
                 return;
             }
             JSONObject data = msg.optJSONObject("data");
