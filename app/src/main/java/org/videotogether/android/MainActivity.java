@@ -407,7 +407,7 @@ public class MainActivity extends Activity {
                     } finally {
                         pendingPlaylistRequests.remove(url, waitFor);
                     }
-                    content = m3u8ContentCache.get(url);
+                    content = getFreshM3u8Content(url);
                 }
                 if (content == null || content.isEmpty()) throw new IOException("房主未返回 HLS 播放列表");
                 byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -507,7 +507,7 @@ public class MainActivity extends Activity {
         if (m3u8Url == null || m3u8Url.isEmpty() || index < 0 || origin == null || origin.isEmpty()) return;
         new Thread(() -> {
             try {
-                String content = m3u8ContentCache.get(m3u8Url);
+                String content = getFreshM3u8Content(m3u8Url);
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
@@ -517,7 +517,7 @@ public class MainActivity extends Activity {
                         }
                         content = response.body().string();
                     }
-                    m3u8ContentCache.put(m3u8Url, content);
+                    cacheM3u8Content(m3u8Url, content);
                 }
                 int current = 0;
                 String resolved = null;
