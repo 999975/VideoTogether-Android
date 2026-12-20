@@ -3,6 +3,7 @@ package org.videotogether.android;
 import android.app.Activity;
 import android.graphics.Color;
 import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,6 +17,7 @@ import android.util.Base64;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.media3.common.MediaItem;
@@ -66,6 +68,7 @@ public class MainActivity extends Activity {
     private SimpleCache videoCache;
     private PlayerView playerView;
     private LinearLayout root, controls;
+    private ScrollView controlsScroll;
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
@@ -120,9 +123,13 @@ public class MainActivity extends Activity {
         int screenPadding = dp(12);
         root.setPadding(screenPadding, dp(10), screenPadding, dp(10));
 
+        controlsScroll = new ScrollView(this);
+        controlsScroll.setFillViewport(false);
+        controlsScroll.setVerticalScrollBarEnabled(true);
+
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
-        root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
         title.setText("VideoTogether Android");
@@ -184,13 +191,13 @@ public class MainActivity extends Activity {
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
-        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
+        applyResponsiveLayout();
 
         loadRelaySettings();
         initializePlayer();
@@ -212,11 +219,50 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    // Rebuild only the outer layout when the available screen shape changes.
+    // Portrait keeps a 16:9 video area above scrollable controls; landscape
+    // places controls in a compact side panel and gives the player the rest.
+    private void applyResponsiveLayout() {
+        if (root == null || controlsScroll == null || playerView == null) return;
+        root.removeAllViews();
+
+        if (fullscreen) {
+            root.setOrientation(LinearLayout.VERTICAL);
+            controlsScroll.setVisibility(View.GONE);
+            root.addView(playerView, new LinearLayout.LayoutParams(-1, -1));
+            return;
+        }
+
+        controlsScroll.setVisibility(View.VISIBLE);
+        int orientation = getResources().getConfiguration().orientation;
+        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            int screenWidthDp = getResources().getConfiguration().screenWidthDp;
+            int panelWidth = Math.min(dp(340), Math.max(dp(240), dp(screenWidthDp / 3)));
+            root.addView(controlsScroll, new LinearLayout.LayoutParams(panelWidth, -1));
+            root.addView(playerView, new LinearLayout.LayoutParams(0, -1, 1f));
+        } else {
+            root.setOrientation(LinearLayout.VERTICAL);
+            int availableWidth = getResources().getDisplayMetrics().widthPixels
+                    - root.getPaddingLeft() - root.getPaddingRight();
+            int videoHeight = Math.max(dp(180),
+                    Math.min(dp(420), Math.round(availableWidth * 9f / 16f)));
+            root.addView(playerView, new LinearLayout.LayoutParams(-1, videoHeight));
+            root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        }
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        applyResponsiveLayout();
+    }
+
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
-        controls.setVisibility(View.GONE);
-        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        applyResponsiveLayout();
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -230,10 +276,9 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
-        controls.setVisibility(View.VISIBLE);
-        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        applyResponsiveLayout();
     }
 
     @Override
