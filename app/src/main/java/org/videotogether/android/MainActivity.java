@@ -17,6 +17,8 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -68,9 +70,15 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
+    private FrameLayout videoContainer;
+    private LinearLayout fullscreenToolbar;
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
     private boolean fullscreen = false;
+    private int aspectPreset = 0; // 0=source, 1=16:9, 2=4:3
+    private int scaleMode = 1; // 0=fit, 1=zoom, 2=stretch
+    private float videoZoom = 1.0f;
+    private float videoPanX = 0f, videoPanY = 0f;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
@@ -235,6 +243,9 @@ public class MainActivity extends Activity {
         retryButton.setVisibility(View.GONE);
         controls.addView(retryButton, new LinearLayout.LayoutParams(-1, dp(46)));
 
+        addSectionLabel("画面调整");
+        controls.addView(createDisplayControls(false), new LinearLayout.LayoutParams(-1, -2));
+
         addSectionLabel("HLS 中继设置（可选）");
         relayUrlInput = new EditText(this);
         relayUrlInput.setHint("中继服务器 HTTPS 地址");
@@ -284,12 +295,28 @@ public class MainActivity extends Activity {
         status.setPadding(dp(4), dp(12), dp(4), dp(4));
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
+        videoContainer = new FrameLayout(this);
+        videoContainer.setBackgroundColor(Color.BLACK);
         playerView = new PlayerView(this);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setUseArtwork(true);
+        videoContainer.addView(playerView, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        fullscreenToolbar = createDisplayControls(true);
+        fullscreenToolbar.setBackground(roundedBackground(0xD91A2638, Color.rgb(65, 83, 110)));
+        fullscreenToolbar.setVisibility(View.GONE);
+        FrameLayout.LayoutParams toolbarParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        toolbarParams.setMargins(dp(8), dp(8), dp(8), 0);
+        videoContainer.addView(fullscreenToolbar, toolbarParams);
         LinearLayout.LayoutParams playerParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         playerParams.setMargins(0, 0, 0, dp(2));
-        root.addView(playerView, playerParams);
+        root.addView(videoContainer, playerParams);
+        playerView.setControllerVisibilityListener(visibility -> {
+            if (fullscreenToolbar != null) {
+                fullscreenToolbar.setVisibility(fullscreen && visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
+            }
+        });
+        loadDisplaySettings();
+        applyVideoLayout();
         setContentView(root);
 
         loadRelaySettings();
@@ -313,13 +340,15 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controlsScroll.setVisibility(View.GONE);
+        fullscreenToolbar.setVisibility(View.GONE);
         // Remove the page's normal 14dp inset so video reaches every screen edge.
         root.setPadding(0, 0, 0, 0);
         root.setBackgroundColor(Color.BLACK);
         playerView.setBackgroundColor(Color.BLACK);
         // Fill the display; a small amount of the source image may be cropped.
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
-        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        videoContainer.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        applyVideoLayout();
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(Color.BLACK);
         getWindow().getDecorView().setSystemUiVisibility(
@@ -339,7 +368,11 @@ public class MainActivity extends Activity {
         root.setPadding(dp(14), dp(8), dp(14), dp(10));
         root.setBackgroundColor(Color.rgb(10, 15, 27));
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
-        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        videoContainer.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        fullscreenToolbar.setVisibility(View.GONE);
+        videoZoom = 1.0f; videoPanX = 0f; videoPanY = 0f;
+        applyVideoTransform();
+        applyVideoLayout();
         getWindow().setStatusBarColor(Color.rgb(10, 15, 27));
         getWindow().setNavigationBarColor(Color.rgb(10, 15, 27));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -352,6 +385,142 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
+
+    private LinearLayout createDisplayControls(boolean compact) {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        int gap = compact ? dp(2) : dp(3);
+
+        LinearLayout ratios = new LinearLayout(this);
+        ratios.setOrientation(LinearLayout.HORIZONTAL);
+        addDisplayButton(ratios, "原始", () -> setAspectPreset(0), compact);
+        addDisplayButton(ratios, "16:9", () -> setAspectPreset(1), compact);
+        addDisplayButton(ratios, "4:3", () -> setAspectPreset(2), compact);
+        panel.addView(ratios, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout modes = new LinearLayout(this);
+        modes.setOrientation(LinearLayout.HORIZONTAL);
+        addDisplayButton(modes, "适应", () -> setScaleMode(0), compact);
+        addDisplayButton(modes, "铺满", () -> setScaleMode(1), compact);
+        addDisplayButton(modes, "拉伸", () -> setScaleMode(2), compact);
+        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, -2);
+        modeParams.topMargin = gap;
+        panel.addView(modes, modeParams);
+
+        LinearLayout adjust = new LinearLayout(this);
+        adjust.setOrientation(LinearLayout.HORIZONTAL);
+        addDisplayButton(adjust, "−", () -> changeZoom(-0.1f, 0, 0), compact);
+        addDisplayButton(adjust, "+", () -> changeZoom(0.1f, 0, 0), compact);
+        addDisplayButton(adjust, "←", () -> changeZoom(0, -dp(24), 0), compact);
+        addDisplayButton(adjust, "→", () -> changeZoom(0, dp(24), 0), compact);
+        addDisplayButton(adjust, "↑", () -> changeZoom(0, 0, -dp(24)), compact);
+        addDisplayButton(adjust, "↓", () -> changeZoom(0, 0, dp(24)), compact);
+        addDisplayButton(adjust, "重置", () -> resetDisplay(), compact);
+        LinearLayout.LayoutParams adjustParams = new LinearLayout.LayoutParams(-1, -2);
+        adjustParams.topMargin = gap;
+        panel.addView(adjust, adjustParams);
+        return panel;
+    }
+
+    private void addDisplayButton(LinearLayout row, String label, Runnable action, boolean compact) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(compact ? 11 : 12);
+        button.setTextColor(Color.WHITE);
+        button.setMinHeight(dp(compact ? 34 : 38));
+        button.setMinimumHeight(dp(compact ? 34 : 38));
+        button.setPadding(dp(3), 0, dp(3), 0);
+        button.setBackground(roundedBackground(Color.rgb(39, 53, 75), Color.rgb(65, 83, 110)));
+        button.setStateListAnimator(null);
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(compact ? 36 : 40), 1f);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        row.addView(button, params);
+    }
+
+    private void loadDisplaySettings() {
+        android.content.SharedPreferences prefs = getPreferences(MODE_PRIVATE);
+        aspectPreset = prefs.getInt("display_aspect", 0);
+        scaleMode = prefs.getInt("display_scale_mode", 1);
+        if (aspectPreset < 0 || aspectPreset > 2) aspectPreset = 0;
+        if (scaleMode < 0 || scaleMode > 2) scaleMode = 1;
+    }
+
+    private void saveDisplaySettings() {
+        getPreferences(MODE_PRIVATE).edit()
+                .putInt("display_aspect", aspectPreset)
+                .putInt("display_scale_mode", scaleMode)
+                .apply();
+    }
+
+    private void setAspectPreset(int preset) {
+        aspectPreset = preset;
+        saveDisplaySettings();
+        applyVideoLayout();
+    }
+
+    private void setScaleMode(int mode) {
+        scaleMode = mode;
+        saveDisplaySettings();
+        applyVideoResizeMode();
+    }
+
+    private void applyVideoResizeMode() {
+        if (playerView == null) return;
+        int mode = scaleMode == 0 ? AspectRatioFrameLayout.RESIZE_MODE_FIT
+                : scaleMode == 2 ? AspectRatioFrameLayout.RESIZE_MODE_FILL
+                : AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+        playerView.setResizeMode(mode);
+        applyVideoTransform();
+    }
+
+    private void applyVideoLayout() {
+        if (videoContainer == null || playerView == null) return;
+        applyVideoResizeMode();
+        videoContainer.post(() -> {
+            if (videoContainer == null || playerView == null) return;
+            int width = videoContainer.getWidth();
+            int height = videoContainer.getHeight();
+            if (width <= 0 || height <= 0) return;
+            int targetWidth = width;
+            int targetHeight = height;
+            float ratio = aspectPreset == 1 ? 16f / 9f : aspectPreset == 2 ? 4f / 3f : 0f;
+            if (ratio > 0f) {
+                if ((float) width / height > ratio) targetWidth = (int) (height * ratio);
+                else targetHeight = (int) (width / ratio);
+            }
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(
+                    targetWidth, targetHeight, Gravity.CENTER);
+            playerView.setLayoutParams(params);
+            applyVideoTransform();
+        });
+    }
+
+    private void changeZoom(float zoomDelta, float panXDelta, float panYDelta) {
+        videoZoom = Math.max(1.0f, Math.min(3.0f, videoZoom + zoomDelta));
+        videoPanX += panXDelta;
+        videoPanY += panYDelta;
+        applyVideoTransform();
+    }
+
+    private void resetDisplay() {
+        videoZoom = 1.0f;
+        videoPanX = 0f;
+        videoPanY = 0f;
+        applyVideoTransform();
+    }
+
+    private void applyVideoTransform() {
+        if (playerView == null) return;
+        View surface = playerView.getVideoSurfaceView();
+        if (surface != null) {
+            surface.setScaleX(videoZoom);
+            surface.setScaleY(videoZoom);
+            surface.setTranslationX(videoPanX);
+            surface.setTranslationY(videoPanY);
+        }
+    }
 
     private SecretKey relayEncryptionKey() throws Exception {
         final String alias = "videotogether_relay_config";
