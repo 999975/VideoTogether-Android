@@ -554,11 +554,20 @@ public class MainActivity extends Activity {
             player.setMediaItem(MediaItem.fromUri(remoteUrl));
             player.prepare();
         }
-        long target = (long) (data.optDouble("currentTime", 0) * 1000);
-        if (Math.abs(player.getCurrentPosition() - target) > 1800) player.seekTo(Math.max(0, target));
+        boolean paused = data.optBoolean("paused", true);
+        double roomPosition = Math.max(0, data.optDouble("currentTime", 0));
+        double serverUpdatedAt = data.optDouble("lastUpdateServerTime", 0);
+        // Compensate for network transit time using the server's room timestamp.
+        if (!paused && serverUpdatedAt > 0) {
+            double elapsed = Math.max(0, Math.min(10, System.currentTimeMillis() / 1000.0 - serverUpdatedAt));
+            roomPosition += elapsed;
+        }
+        long target = (long) (roomPosition * 1000);
+        if (Math.abs(player.getCurrentPosition() - target) > 1800) {
+            player.seekTo(Math.max(0, target));
+        }
         float speed = (float) data.optDouble("playbackRate", 1.0);
         if (speed >= 0.25f && speed <= 4.0f) player.setPlaybackSpeed(speed);
-        boolean paused = data.optBoolean("paused", true);
         if (paused) player.pause(); else player.play();
         status.setText("已同步房间：" + roomName + "（成员）");
     }
