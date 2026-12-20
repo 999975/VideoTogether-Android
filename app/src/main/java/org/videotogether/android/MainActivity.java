@@ -70,11 +70,11 @@ public class MainActivity extends Activity {
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
-    private WebSocket socket;
+    private volatile WebSocket socket;
     private volatile String role = "";
     private volatile int socketGeneration = 0;
     private int reconnectAttempts = 0;
-    private boolean leavingRoom = false;
+    private volatile boolean leavingRoom = false;
     private Runnable reconnectTask;
     private String roomName = "", roomPassword = "";
     private final String tempUser = UUID.randomUUID().toString();
