@@ -122,7 +122,17 @@ class VideoTogetherRoomClient {
         _sendMemberStatus();
         _heartbeat = Timer.periodic(
           const Duration(seconds: 5),
-          (_) => _sendMemberStatus(),
+          (_) {
+            _sendMemberStatus();
+            // Ask the server for a fresh RoomResponse as well as sending the
+            // member heartbeat. The official server recalculates MemberCount
+            // when handling /room/join, so this avoids relying only on
+            // change-triggered broadcasts for the member count display.
+            _send('/room/join', {
+              'name': _roomName,
+              'password': _password,
+            });
+          },
         );
       } else {
         _heartbeat = Timer.periodic(
