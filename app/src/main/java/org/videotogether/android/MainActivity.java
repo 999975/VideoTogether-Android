@@ -707,11 +707,15 @@ public class MainActivity extends Activity {
     }
 
     private boolean isM3u8Url(String url) {
-        if (url == null) return false;
-        String lower = url.toLowerCase();
-        int query = lower.indexOf('?');
-        if (query >= 0) lower = lower.substring(0, query);
-        return lower.endsWith(".m3u8");
+        if (url == null || url.isEmpty()) return false;
+        try {
+            // Uri.getPath() excludes query strings and fragments, which commonly
+            // appear on signed HLS playlist URLs.
+            String path = Uri.parse(url).getPath();
+            return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".m3u8");
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private JSONObject jsonData(String key, String value) {
