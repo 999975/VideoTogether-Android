@@ -14,6 +14,10 @@ class VideoTogetherRoomState {
     required this.memberCount,
     required this.status,
     this.error,
+    this.videoUrl = '',
+    this.currentTime = 0,
+    this.paused = true,
+    this.playbackRate = 1.0,
   });
 
   final String roomName;
@@ -21,6 +25,10 @@ class VideoTogetherRoomState {
   final int memberCount;
   final String status;
   final String? error;
+  final String videoUrl;
+  final double currentTime;
+  final bool paused;
+  final double playbackRate;
 }
 
 class VideoTogetherRoomClient {
@@ -38,6 +46,10 @@ class VideoTogetherRoomClient {
   String _userId = '';
   VideoTogetherRoomRole? _role;
   int _memberCount = 0;
+  String _videoUrl = '';
+  double _currentTime = 0;
+  bool _paused = true;
+  double _playbackRate = 1.0;
   bool _disposed = false;
   Completer<void>? _joinCompleter;
 
@@ -166,6 +178,21 @@ class VideoTogetherRoomClient {
     socket.add(jsonEncode({'method': method, 'data': data}));
   }
 
+  void updatePlayback({
+    required String url,
+    required double currentTime,
+    required bool paused,
+    double playbackRate = 1.0,
+  }) {
+    _videoUrl = url;
+    _currentTime = currentTime.isFinite && currentTime > 0 ? currentTime : 0;
+    _paused = paused;
+    _playbackRate = playbackRate.isFinite && playbackRate >= 0.25 && playbackRate <= 4
+        ? playbackRate
+        : 1.0;
+    if (_role == VideoTogetherRoomRole.host) _sendHostState();
+  }
+
   void _sendHostState() {
     if (_role != VideoTogetherRoomRole.host) return;
     final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
@@ -173,16 +200,18 @@ class VideoTogetherRoomClient {
       'tempUser': _userId,
       'password': _password,
       'name': _roomName,
-      'playbackRate': 1.0,
-      'currentTime': 0.0,
-      'paused': true,
-      'url': '',
+      'playbackRate': _playbackRate,
+      'currentTime': _currentTime,
+      'paused': _paused,
+      'url': _videoUrl,
       'lastUpdateClientTime': now,
       'duration': 0.0,
       'protected': _password.isNotEmpty,
       'videoTitle': 'VideoTogether',
       'sendLocalTimestamp': now,
-      'm3u8Url': '',
+      'm3u8Url': _videoUrl.toLowerCase().split('?').first.endsWith('.m3u8')
+          ? _videoUrl
+          : '',
     });
   }
 
@@ -240,6 +269,19 @@ class VideoTogetherRoomClient {
       final confirmedMethod = _role == VideoTogetherRoomRole.member
           ? '/room/join'
           : '/room/update';
+      final roomUrl = room['url'];
+      if (roomUrl is String) _videoUrl = roomUrl;
+      final roomPosition = room['currentTime'];
+      if (roomPosition is num && roomPosition.isFinite) {
+        _currentTime = roomPosition.toDouble().clamp(0, 1.0e12);
+      }
+      final roomPaused = room['paused'];
+      if (roomPaused is bool) _paused = roomPaused;
+      final roomRate = room['playbackRate'];
+      if (roomRate is num && roomRate.isFinite) {
+        _playbackRate = roomRate.toDouble().clamp(0.25, 4.0);
+      }
+
       if (method == confirmedMethod) {
         final count = room['memberCount'];
         if (count is num) _memberCount = count.toInt();
@@ -267,6 +309,10 @@ class VideoTogetherRoomClient {
       memberCount: _memberCount,
       status: status,
       error: error,
+      videoUrl: _videoUrl,
+      currentTime: _currentTime,
+      paused: _paused,
+      playbackRate: _playbackRate,
     ));
   }
 
@@ -282,6 +328,10 @@ class VideoTogetherRoomClient {
     _roomName = '';
     _password = '';
     _memberCount = 0;
+    _videoUrl = '';
+    _currentTime = 0;
+    _paused = true;
+    _playbackRate = 1.0;
   }
 
   Future<void> dispose() async {
