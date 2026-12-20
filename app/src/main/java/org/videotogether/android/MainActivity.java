@@ -72,7 +72,6 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
-    private Button fullscreenToggleButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
@@ -287,14 +286,6 @@ public class MainActivity extends Activity {
         playerView = new PlayerView(this);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setUseArtwork(true);
-        fullscreenToggleButton = new Button(this);
-        fullscreenToggleButton.setText("全屏");
-        fullscreenToggleButton.setAllCaps(false);
-        fullscreenToggleButton.setTextSize(12);
-        fullscreenToggleButton.setTextColor(Color.WHITE);
-        fullscreenToggleButton.setBackground(roundedBackground(Color.rgb(39, 53, 75), Color.TRANSPARENT));
-        fullscreenToggleButton.setPadding(dp(10), 0, dp(10), 0);
-        fullscreenToggleButton.setMinHeight(dp(36));
         LinearLayout.LayoutParams playerParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         playerParams.setMargins(0, 0, 0, dp(2));
         root.addView(playerView, playerParams);
@@ -310,8 +301,6 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        // The progress-bar control only enters fullscreen; Back exits fullscreen.
-        fullscreenToggleButton.setOnClickListener(v -> enterFullscreen());
         // Do not attach a click listener to PlayerView: pausing must not exit fullscreen.
         create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
@@ -323,7 +312,6 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controlsScroll.setVisibility(View.GONE);
-        fullscreenToggleButton.setVisibility(View.GONE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -338,7 +326,6 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
-        fullscreenToggleButton.setVisibility(View.VISIBLE);
         controlsScroll.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -490,14 +477,6 @@ public class MainActivity extends Activity {
         playerView.setUseController(true);
         playerView.setControllerShowTimeoutMs(5000);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
-        // Place a single fullscreen-entry control beside the time labels.
-        // The control disappears in fullscreen; Back exits fullscreen.
-        View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
-        if (timeControls instanceof LinearLayout) {
-            ((LinearLayout) timeControls).addView(fullscreenToggleButton,
-                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
