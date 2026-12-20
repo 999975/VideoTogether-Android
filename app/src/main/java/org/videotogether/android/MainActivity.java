@@ -588,6 +588,21 @@ public class MainActivity extends Activity {
     // not become a false clock offset. This is refreshed after each reconnect.
     private void syncServerClock() {
         if (http == null) return;
+        // Take several samples and keep the shortest round trip. This reduces
+        // midpoint error caused by transient network queueing.
+        syncServerClockSample(0, Long.MAX_VALUE, 0, 0);
+    }
+
+    private void syncServerClockSample(int sample, long bestRttMs,
+                                       double bestServerSeconds, long bestMidpointElapsedMs) {
+        if (sample >= 3) {
+            if (bestServerSeconds > 0 && bestMidpointElapsedMs > 0) {
+                serverClockAnchorServerSeconds = bestServerSeconds;
+                serverClockAnchorElapsedMs = bestMidpointElapsedMs;
+                serverClockSynced = true;
+            }
+            return;
+        }
         final long requestStart = android.os.SystemClock.elapsedRealtime();
         Request request = new Request.Builder()
                 .url("https://vt.panghair.com:5000/timestamp")
@@ -595,25 +610,28 @@ public class MainActivity extends Activity {
                 .build();
         http.newCall(request).enqueue(new okhttp3.Callback() {
             @Override public void onFailure(okhttp3.Call call, IOException e) {
-                // Keep the last good estimate; without one, playback uses the
-                // unadjusted room position as before.
+                syncServerClockSample(sample + 1, bestRttMs,
+                        bestServerSeconds, bestMidpointElapsedMs);
             }
             @Override public void onResponse(okhttp3.Call call, Response response) {
+                long nextBestRtt = bestRttMs;
+                double nextBestServerSeconds = bestServerSeconds;
+                long nextBestMidpointElapsedMs = bestMidpointElapsedMs;
                 try (Response res = response) {
-                    if (!res.isSuccessful() || res.body() == null) return;
-                    JSONObject body = new JSONObject(res.body().string());
-                    double serverTimestamp = body.optDouble("timestamp", 0);
-                    long requestEnd = android.os.SystemClock.elapsedRealtime();
-                    if (serverTimestamp <= 0 || requestEnd < requestStart) return;
-                    // The response timestamp is Unix time, whereas elapsedRealtime()
-                    // is time since boot. Never subtract these different time bases.
-                    // Anchor the server timestamp to the monotonic request midpoint;
-                    // subsequent estimates then survive wall-clock changes.
-                    long midpointElapsedMs = requestStart + (requestEnd - requestStart) / 2;
-                    serverClockAnchorServerSeconds = serverTimestamp;
-                    serverClockAnchorElapsedMs = midpointElapsedMs;
-                    serverClockSynced = true;
+                    if (res.isSuccessful() && res.body() != null) {
+                        JSONObject body = new JSONObject(res.body().string());
+                        double serverTimestamp = body.optDouble("timestamp", 0);
+                        long requestEnd = android.os.SystemClock.elapsedRealtime();
+                        long rtt = requestEnd - requestStart;
+                        if (serverTimestamp > 0 && rtt >= 0 && rtt < nextBestRtt) {
+                            nextBestRtt = rtt;
+                            nextBestServerSeconds = serverTimestamp;
+                            nextBestMidpointElapsedMs = requestStart + rtt / 2;
+                        }
+                    }
                 } catch (Exception ignored) { }
+                syncServerClockSample(sample + 1, nextBestRtt,
+                        nextBestServerSeconds, nextBestMidpointElapsedMs);
             }
         });
     }
