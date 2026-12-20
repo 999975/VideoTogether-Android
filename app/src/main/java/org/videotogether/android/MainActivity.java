@@ -16,6 +16,8 @@ import android.widget.TextView;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.TransferListener;
 import androidx.media3.datasource.DefaultDataSource;
 import androidx.media3.datasource.cache.CacheDataSource;
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
@@ -29,6 +31,12 @@ import androidx.media3.ui.PlayerView;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -57,6 +65,7 @@ public class MainActivity extends Activity {
     private boolean applyingRemote = false;
     private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
 
     private final Runnable roomHeartbeat = new Runnable() {
@@ -174,9 +183,10 @@ public class MainActivity extends Activity {
                 new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
                 new StandaloneDatabaseProvider(this));
         DataSource.Factory upstream = new DefaultDataSource.Factory(this);
+        DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(upstream.createDataSource());
         CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                 .setCache(videoCache)
-                .setUpstreamDataSourceFactory(upstream)
+                .setUpstreamDataSourceFactory(roomAwareUpstream)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(15000, 60000, 1500, 3000).build();
@@ -316,6 +326,8 @@ public class MainActivity extends Activity {
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
                 if (!requestedUrl.isEmpty() && !content.isEmpty()) m3u8ContentCache.put(requestedUrl, content);
+                CountDownLatch waiting = pendingPlaylistRequests.get(requestedUrl);
+                if (waiting != null) waiting.countDown();
                 return;
             }
             if ("url_resp".equals(method) && relayData != null) {
@@ -360,6 +372,77 @@ public class MainActivity extends Activity {
         status.setText("已同步房间：" + roomName + "（成员）");
     }
 
+
+
+    // Members consume playlist text relayed by the room host. Segment bytes
+    // still come from the original URLs; this is not a media-byte proxy.
+    private final class RoomRelayDataSource implements DataSource {
+        private final DataSource upstream;
+        private ByteArrayInputStream playlistStream;
+        private android.net.Uri openedUri;
+
+        RoomRelayDataSource(DataSource upstream) { this.upstream = upstream; }
+
+        @Override public void addTransferListener(TransferListener listener) {
+            upstream.addTransferListener(listener);
+        }
+
+        @Override public long open(DataSpec dataSpec) throws IOException {
+            String url = dataSpec.uri.toString();
+            if ("member".equals(role) && isM3u8Url(url)) {
+                String content = m3u8ContentCache.get(url);
+                if (content == null || content.isEmpty()) {
+                    CountDownLatch latch = new CountDownLatch(1);
+                    CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
+                    CountDownLatch waitFor = existing == null ? latch : existing;
+                    if (existing == null) sendMessage("m3u8_req", jsonData("m3u8Url", url));
+                    try {
+                        if (!waitFor.await(12, java.util.concurrent.TimeUnit.SECONDS)) {
+                            throw new IOException("等待房主转发 HLS 播放列表超时");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException("等待 HLS 播放列表被中断", e);
+                    } finally {
+                        pendingPlaylistRequests.remove(url, waitFor);
+                    }
+                    content = m3u8ContentCache.get(url);
+                }
+                if (content == null || content.isEmpty()) throw new IOException("房主未返回 HLS 播放列表");
+                byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                playlistStream = new ByteArrayInputStream(bytes);
+                openedUri = dataSpec.uri;
+                return bytes.length;
+            }
+            return upstream.open(dataSpec);
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (playlistStream != null) {
+                int count = playlistStream.read(buffer, offset, length);
+                return count == -1 ? androidx.media3.common.C.LENGTH_END_OF_INPUT : count;
+            }
+            return upstream.read(buffer, offset, length);
+        }
+
+        @Override public android.net.Uri getUri() {
+            return playlistStream != null ? openedUri : upstream.getUri();
+        }
+
+        @Override public Map<String, List<String>> getResponseHeaders() {
+            return playlistStream != null ? Collections.emptyMap() : upstream.getResponseHeaders();
+        }
+
+        @Override public void close() throws IOException {
+            if (playlistStream != null) {
+                playlistStream.close();
+                playlistStream = null;
+                openedUri = null;
+            } else {
+                upstream.close();
+            }
+        }
+    }
 
     private boolean isM3u8Url(String url) {
         if (url == null) return false;
@@ -448,6 +531,7 @@ public class MainActivity extends Activity {
         lastRequestedM3u8Url = "";
         m3u8ContentCache.clear();
         realUrlCache.clear();
+        pendingPlaylistRequests.clear();
         handler.removeCallbacks(roomHeartbeat);
         if (socket != null) {
             socket.close(1000, "leave room");
