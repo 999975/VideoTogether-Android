@@ -118,11 +118,18 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Keep the Activity window and its content at the full available size.
+        // Black fills any unused area without presenting it as a white margin.
+        getWindow().setBackgroundDrawableResource(android.R.color.black);
+        getWindow().setLayout(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT);
+        getWindow().getDecorView().setBackgroundColor(Color.BLACK);
+
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        // Use the full app width on phones and tablets; horizontal padding
-        // exposed the default white window background as side strips.
-        root.setPadding(0, dp(10), 0, dp(10));
+        root.setBackgroundColor(Color.BLACK);
+        root.setPadding(0, 0, 0, 0);
 
         controlsScroll = new ScrollView(this);
         controlsScroll.setFillViewport(false);
@@ -198,12 +205,16 @@ public class MainActivity extends Activity {
         controls.addView(roomInfo, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
+        playerView.setBackgroundColor(Color.BLACK);
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
 
         status = new TextView(this);
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(root);
+        setContentView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
         applyResponsiveLayout();
         loadRoomCredentials();
 
@@ -258,6 +269,7 @@ public class MainActivity extends Activity {
             root.addView(playerView, new LinearLayout.LayoutParams(-1, videoHeight));
             root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+        playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
     }
 
