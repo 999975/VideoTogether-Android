@@ -564,6 +564,9 @@ public class MainActivity extends Activity {
             urlInput.setText(remoteUrl);
             player.setMediaItem(MediaItem.fromUri(remoteUrl));
             player.prepare();
+            // A member may start playback from a room update without pressing
+            // the local Play button; apply the same automatic fullscreen mode.
+            enterFullscreen();
         }
         boolean paused = data.optBoolean("paused", true);
         // Do not compare the server timestamp with the device wall clock:
