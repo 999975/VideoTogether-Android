@@ -61,8 +61,9 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted) return;
       setState(() {
         _roomState = state;
-        _roomJoined = state.status == '已成功加入房间';
-        if (state.status == '加入房间失败' ||
+        if (state.status == '已成功加入房间') {
+          _roomJoined = true;
+        } else if (state.status == '加入房间失败' ||
             state.status == '房间连接已断开') {
           _roomJoined = false;
         }
