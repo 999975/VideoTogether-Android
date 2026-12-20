@@ -555,13 +555,11 @@ public class MainActivity extends Activity {
             player.prepare();
         }
         boolean paused = data.optBoolean("paused", true);
+        // Do not compare the server timestamp with the device wall clock:
+        // Android devices may have an incorrect clock or timezone adjustment.
+        // Until a proper server-clock offset/RTT estimate is negotiated, use
+        // the authoritative room position without a potentially large skew.
         double roomPosition = Math.max(0, data.optDouble("currentTime", 0));
-        double serverUpdatedAt = data.optDouble("lastUpdateServerTime", 0);
-        // Compensate for network transit time using the server's room timestamp.
-        if (!paused && serverUpdatedAt > 0) {
-            double elapsed = Math.max(0, Math.min(10, System.currentTimeMillis() / 1000.0 - serverUpdatedAt));
-            roomPosition += elapsed;
-        }
         long target = (long) (roomPosition * 1000);
         if (Math.abs(player.getCurrentPosition() - target) > 1800) {
             player.seekTo(Math.max(0, target));
