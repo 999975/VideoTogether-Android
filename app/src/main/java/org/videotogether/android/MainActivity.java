@@ -88,7 +88,8 @@ public class MainActivity extends Activity {
 
     private final Runnable roomHeartbeat = new Runnable() {
         @Override public void run() {
-            if ("master".equals(role)) sendRoomState();
+            if (!"master".equals(role) || socket == null || leavingRoom) return;
+            sendRoomState();
             handler.postDelayed(this, 2000);
         }
     };
@@ -433,7 +434,9 @@ public class MainActivity extends Activity {
                         sendRoomState();
                     }
                     handler.removeCallbacks(roomHeartbeat);
-                    handler.postDelayed(roomHeartbeat, 2000);
+                    if ("master".equals(role)) {
+                        handler.postDelayed(roomHeartbeat, 2000);
+                    }
                     status.setText("已连接 VideoTogether 房间服务。");
                 });
             }
