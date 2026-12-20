@@ -538,8 +538,15 @@ public class MainActivity extends Activity {
                 if (!origin.isEmpty() && !real.isEmpty()) realUrlCache.put(origin, real);
                 return;
             }
+            // The official server returns errors using the original request
+            // method (including /room/join). Handle errors before requiring data,
+            // otherwise wrong passwords and missing rooms are silently ignored.
+            if (msg.has("errorMessage")) {
+                String error = msg.optString("errorMessage", "未知房间错误");
+                runOnUiThread(() -> status.setText("房间操作失败：" + error));
+                return;
+            }
             if (!"/room/update".equals(method) && !"/room/join".equals(method)) {
-                if (msg.has("errorMessage")) runOnUiThread(() -> status.setText("房间错误：" + msg.optString("errorMessage")));
                 return;
             }
             JSONObject data = msg.optJSONObject("data");
