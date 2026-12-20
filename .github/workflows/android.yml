@@ -37,6 +37,8 @@ jobs:
           flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub --overwrite .
           cp /tmp/vt-pubspec.yaml pubspec.yaml
           cp /tmp/vt-main.dart lib/main.dart
+          rm -rf test
+          rm -f analysis_options.yaml
       - name: Resolve Flutter dependencies
         working-directory: flutter
         run: flutter pub get
