@@ -31,7 +31,12 @@ func main() {
 		if h != "" { hosts = append(hosts, h) }
 	}
 	if len(hosts) == 0 { panic("RELAY_ALLOWED_HOSTS must list permitted source domains") }
-	r := &relay{token: token, hosts: hosts, public: strings.TrimRight(os.Getenv("RELAY_PUBLIC_URL"), "/")}
+	public := strings.TrimRight(os.Getenv("RELAY_PUBLIC_URL"), "/")
+	publicURL, err := url.Parse(public)
+	if err != nil || publicURL.Scheme != "https" || publicURL.Host == "" || publicURL.User != nil || (publicURL.Path != "" && publicURL.Path != "/") || publicURL.RawQuery != "" || publicURL.Fragment != "" {
+		panic("RELAY_PUBLIC_URL must be an HTTPS origin, for example https://relay.example.com")
+	}
+	r := &relay{token: token, hosts: hosts, public: public}
 	tr := &http.Transport{
 		Proxy: nil,
 		DialContext: r.safeDial,
