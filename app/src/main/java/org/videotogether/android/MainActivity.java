@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -40,6 +41,8 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
+    private LinearLayout root, controls;
+    private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput;
     private TextView status;
     private OkHttpClient http;
@@ -60,34 +63,38 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(12, 10, 12, 10);
+
+        controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
 
         TextView title = new TextView(this);
         title.setText("VideoTogether Android");
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
-        root.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         urlInput = new EditText(this);
         urlInput.setSingleLine(true);
         urlInput.setHint("视频直链：MP4 / m3u8");
-        root.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
 
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
-        root.addView(play, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
 
         roomInput = new EditText(this);
         roomInput.setSingleLine(true);
         roomInput.setHint("房间名称");
-        root.addView(roomInput, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(roomInput, new LinearLayout.LayoutParams(-1, -2));
 
         passwordInput = new EditText(this);
         passwordInput.setSingleLine(true);
         passwordInput.setHint("房间密码（可留空）");
-        root.addView(passwordInput, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(passwordInput, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout roomButtons = new LinearLayout(this);
         roomButtons.setOrientation(LinearLayout.HORIZONTAL);
@@ -100,7 +107,7 @@ public class MainActivity extends Activity {
         roomButtons.addView(create, new LinearLayout.LayoutParams(0, -2, 1));
         roomButtons.addView(join, new LinearLayout.LayoutParams(0, -2, 1));
         roomButtons.addView(exit, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -108,7 +115,7 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
-        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
 
         initializePlayer();
@@ -118,9 +125,41 @@ public class MainActivity extends Activity {
                 .build();
 
         play.setOnClickListener(v -> startVideo());
+        playerView.setOnClickListener(v -> { if (fullscreen) exitFullscreen(); });
         create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
+    }
+
+
+    private void enterFullscreen() {
+        if (fullscreen) return;
+        fullscreen = true;
+        controls.setVisibility(View.GONE);
+        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    }
+
+    private void exitFullscreen() {
+        if (!fullscreen) return;
+        fullscreen = false;
+        controls.setVisibility(View.VISIBLE);
+        playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (fullscreen) exitFullscreen();
+        else super.onBackPressed();
     }
 
     private void initializePlayer() {
@@ -157,6 +196,7 @@ public class MainActivity extends Activity {
         player.setMediaItem(MediaItem.fromUri(url));
         player.prepare();
         player.play();
+        enterFullscreen();
         if ("master".equals(role)) sendRoomState();
     }
 
