@@ -71,8 +71,8 @@ public class MainActivity extends Activity {
     private TextView status;
     private OkHttpClient http;
     private WebSocket socket;
-    private String role = "";
-    private int socketGeneration = 0;
+    private volatile String role = "";
+    private volatile int socketGeneration = 0;
     private int reconnectAttempts = 0;
     private boolean leavingRoom = false;
     private Runnable reconnectTask;
@@ -769,6 +769,10 @@ public class MainActivity extends Activity {
     }
 
     private void exitRoom() {
+        leavingRoom = true;
+        socketGeneration++;
+        if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
+        reconnectTask = null;
         role = "";
         roomName = "";
         roomPassword = "";
@@ -791,6 +795,9 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        leavingRoom = true;
+        socketGeneration++;
+        if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
