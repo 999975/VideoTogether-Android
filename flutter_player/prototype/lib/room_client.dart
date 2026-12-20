@@ -190,8 +190,20 @@ class VideoTogetherRoomClient {
   }
 
   void _handleMessage(dynamic raw) {
+    // The Go WebSocket writer may batch multiple queued JSON messages into
+    // one WebSocket frame, separated by newline characters.
+    // Decode each message independently so a batch is not discarded.
+    final frame = raw as String;
+    for (final line in frame.split('\n')) {
+      final message = line.trim();
+      if (message.isEmpty) continue;
+      _handleSingleMessage(message);
+    }
+  }
+
+  void _handleSingleMessage(String raw) {
     try {
-      final decoded = jsonDecode(raw as String);
+      final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) return;
       final method = decoded['method']?.toString() ?? '';
       final error = decoded['errorMessage'];
