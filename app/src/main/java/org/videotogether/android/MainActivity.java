@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
     private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Long> m3u8FetchedAt = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
@@ -325,7 +326,7 @@ public class MainActivity extends Activity {
             if ("m3u8_resp".equals(method) && relayData != null) {
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
-                if (!requestedUrl.isEmpty() && !content.isEmpty()) m3u8ContentCache.put(requestedUrl, content);
+                if (!requestedUrl.isEmpty() && !content.isEmpty()) cacheM3u8Content(requestedUrl, content);
                 CountDownLatch waiting = pendingPlaylistRequests.get(requestedUrl);
                 if (waiting != null) waiting.countDown();
                 return;
@@ -390,7 +391,7 @@ public class MainActivity extends Activity {
         @Override public long open(DataSpec dataSpec) throws IOException {
             String url = dataSpec.uri.toString();
             if ("member".equals(role) && isM3u8Url(url)) {
-                String content = m3u8ContentCache.get(url);
+                String content = getFreshM3u8Content(url);
                 if (content == null || content.isEmpty()) {
                     CountDownLatch latch = new CountDownLatch(1);
                     CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
@@ -444,6 +445,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Live HLS playlists change over time. Keep relayed playlist text fresh.
+    private String getFreshM3u8Content(String url) {
+        Long fetchedAt = m3u8FetchedAt.get(url);
+        if (fetchedAt == null || System.currentTimeMillis() - fetchedAt > 5000) {
+            m3u8ContentCache.remove(url);
+            m3u8FetchedAt.remove(url);
+            return null;
+        }
+        return m3u8ContentCache.get(url);
+    }
+
+    private void cacheM3u8Content(String url, String content) {
+        m3u8ContentCache.put(url, content);
+        m3u8FetchedAt.put(url, System.currentTimeMillis());
+    }
+
     private boolean isM3u8Url(String url) {
         if (url == null) return false;
         String lower = url.toLowerCase();
@@ -464,7 +481,7 @@ public class MainActivity extends Activity {
         if (m3u8Url == null || m3u8Url.isEmpty()) return;
         new Thread(() -> {
             try {
-                String content = m3u8ContentCache.get(m3u8Url);
+                String content = getFreshM3u8Content(m3u8Url);
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
@@ -474,7 +491,7 @@ public class MainActivity extends Activity {
                         }
                         content = response.body().string();
                     }
-                    m3u8ContentCache.put(m3u8Url, content);
+                    cacheM3u8Content(m3u8Url, content);
                 }
                 JSONObject data = new JSONObject();
                 data.put("m3u8Url", m3u8Url);
@@ -530,6 +547,7 @@ public class MainActivity extends Activity {
         roomPassword = "";
         lastRequestedM3u8Url = "";
         m3u8ContentCache.clear();
+        m3u8FetchedAt.clear();
         realUrlCache.clear();
         pendingPlaylistRequests.clear();
         handler.removeCallbacks(roomHeartbeat);
