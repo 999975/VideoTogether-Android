@@ -49,6 +49,8 @@ class _PlayerPageState extends State<PlayerPage> {
   YlPlaybackSession? _session;
   bool _busy = false;
   bool _playing = false;
+  bool _roomConnecting = false;
+  bool _roomJoined = false;
   String _status = '请输入 MP4 或 M3U8 视频地址';
   int _generation = 0;
 
@@ -56,7 +58,15 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     _roomSubscription = _roomClient.states.listen((state) {
-      if (mounted) setState(() => _roomState = state);
+      if (!mounted) return;
+      setState(() {
+        _roomState = state;
+        _roomJoined = state.status == '已成功加入房间';
+        if (state.status == '加入房间失败' ||
+            state.status == '房间连接已断开') {
+          _roomJoined = false;
+        }
+      });
     });
     VideoTogetherRoomClient.loadLastRoom().then((saved) {
       if (!mounted) return;
@@ -109,16 +119,28 @@ class _PlayerPageState extends State<PlayerPage> {
       _setStatus('请先填写房间名称');
       return;
     }
-    await _roomClient.connect(
-      roomName: name,
-      password: _roomPassword.text,
-      role: role,
-    );
+    if (_roomConnecting || _roomJoined) return;
+    setState(() => _roomConnecting = true);
+    try {
+      await _roomClient.connect(
+        roomName: name,
+        password: _roomPassword.text,
+        role: role,
+      );
+    } finally {
+      if (mounted) setState(() => _roomConnecting = false);
+    }
   }
 
   Future<void> _leaveRoom() async {
     await _roomClient.leave();
-    if (mounted) setState(() => _roomState = null);
+    if (mounted) {
+      setState(() {
+        _roomState = null;
+        _roomJoined = false;
+        _roomConnecting = false;
+      });
+    }
   }
 
   Future<void> _load(YlPlayerController player) async {
@@ -303,7 +325,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             children: [
                               Expanded(
                                 child: FilledButton(
-                                  onPressed: _roomState == null
+                                  onPressed: (!_roomConnecting && !_roomJoined)
                                       ? () => _connectRoom(VideoTogetherRoomRole.host)
                                       : null,
                                   child: const Text('创建房间'),
@@ -312,7 +334,7 @@ class _PlayerPageState extends State<PlayerPage> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: OutlinedButton(
-                                  onPressed: _roomState == null
+                                  onPressed: (!_roomConnecting && !_roomJoined)
                                       ? () => _connectRoom(VideoTogetherRoomRole.member)
                                       : null,
                                   child: const Text('加入房间'),
@@ -321,7 +343,7 @@ class _PlayerPageState extends State<PlayerPage> {
                               const SizedBox(width: 8),
                               IconButton(
                                 tooltip: '退出房间',
-                                onPressed: _roomState == null ? null : _leaveRoom,
+                                onPressed: _roomJoined ? _leaveRoom : null,
                                 icon: const Icon(Icons.logout),
                               ),
                             ],
