@@ -557,7 +557,10 @@ public class MainActivity extends Activity {
             data.put("roomName", roomName);
             data.put("sendLocalTimestamp", System.currentTimeMillis() / 1000.0);
             data.put("userId", tempUser);
+            // A paused member is not actively loading, even if ExoPlayer
+            // still reports BUFFERING while waiting for data.
             data.put("isLoadding", player != null
+                    && player.getPlayWhenReady()
                     && player.getPlaybackState() == Player.STATE_BUFFERING);
             data.put("currentUrl", memberRoomUrl);
             sendMessage("/room/update_member", data);
