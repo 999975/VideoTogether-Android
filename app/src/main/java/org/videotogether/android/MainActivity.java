@@ -85,6 +85,9 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
+    // Estimated server-minus-device wall-clock offset, calibrated via /timestamp.
+    private volatile double serverClockOffsetSeconds = 0;
+    private volatile boolean serverClockSynced = false;
 
     private final Runnable roomHeartbeat = new Runnable() {
         @Override public void run() {
@@ -432,6 +435,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     socket = webSocket;
+                    syncServerClock();
                     reconnectAttempts = 0;
                     if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
                     if ("member".equals(role)) {
@@ -578,6 +582,39 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
+    // Estimate the VideoTogether server clock using a midpoint sample. The
+    // request round-trip is accounted for, so ordinary network latency does
+    // not become a false clock offset. This is refreshed after each reconnect.
+    private void syncServerClock() {
+        if (http == null) return;
+        final long requestStart = System.currentTimeMillis();
+        Request request = new Request.Builder()
+                .url("https://vt.panghair.com:5000/timestamp")
+                .header("User-Agent", "VideoTogether-Android/1.0")
+                .build();
+        http.newCall(request).enqueue(new okhttp3.Callback() {
+            @Override public void onFailure(okhttp3.Call call, IOException e) {
+                // Keep the last good estimate; without one, playback uses the
+                // unadjusted room position as before.
+            }
+            @Override public void onResponse(okhttp3.Call call, Response response) {
+                try (Response res = response) {
+                    if (!res.isSuccessful() || res.body() == null) return;
+                    JSONObject body = new JSONObject(res.body().string());
+                    double serverTimestamp = body.optDouble("timestamp", 0);
+                    long requestEnd = System.currentTimeMillis();
+                    if (serverTimestamp <= 0 || requestEnd < requestStart) return;
+                    double midpoint = (requestStart + (requestEnd - requestStart) / 2.0) / 1000.0;
+                    double offset = serverTimestamp - midpoint;
+                    if (Math.abs(offset) <= 86400) {
+                        serverClockOffsetSeconds = offset;
+                        serverClockSynced = true;
+                    }
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
     private void applyRemoteState(JSONObject data) {
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
@@ -607,6 +644,17 @@ public class MainActivity extends Activity {
         // Until a proper server-clock offset/RTT estimate is negotiated, use
         // the authoritative room position without a potentially large skew.
         double roomPosition = Math.max(0, data.optDouble("currentTime", 0));
+        // Room.currentTime is sampled on the host, while lastUpdateServerTime
+        // is stamped by the server when it accepts the update. Advance the
+        // position by the estimated transit age so members do not consistently
+        // trail the host. Bound the correction to reject stale/outlier packets.
+        double updateServerTime = data.optDouble("lastUpdateServerTime", 0);
+        if (!paused && serverClockSynced && updateServerTime > 0) {
+            double estimatedServerNow = System.currentTimeMillis() / 1000.0 + serverClockOffsetSeconds;
+            double ageSeconds = Math.max(0, Math.min(10, estimatedServerNow - updateServerTime));
+            roomPosition += ageSeconds * Math.max(0.25, Math.min(4.0,
+                    data.optDouble("playbackRate", 1.0)));
+        }
         long target = (long) (roomPosition * 1000);
         if (Math.abs(player.getCurrentPosition() - target) > 1800) {
             player.seekTo(Math.max(0, target));
