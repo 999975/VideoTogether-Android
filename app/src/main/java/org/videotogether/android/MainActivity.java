@@ -1,7 +1,6 @@
 package org.videotogether.android;
 
 import android.app.Activity;
-import io.flutter.embedding.android.FlutterActivity;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
@@ -69,6 +68,7 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private Button fullscreenExitButton;
+    private Button fullscreenEnterButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
@@ -155,9 +155,6 @@ public class MainActivity extends Activity {
         play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
 
-        Button tvPlayer = new Button(this);
-        tvPlayer.setText("打开影视仓播放器（测试版）");
-        controls.addView(tvPlayer, new LinearLayout.LayoutParams(-1, -2));
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
         retryButton.setVisibility(View.GONE);
@@ -198,6 +195,16 @@ public class MainActivity extends Activity {
                 0);
         fullscreenExitButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
         fullscreenExitButton.setVisibility(View.GONE);
+        fullscreenEnterButton = new Button(this);
+        fullscreenEnterButton.setText("全屏");
+        fullscreenEnterButton.setAllCaps(false);
+        fullscreenEnterButton.setTextSize(12);
+        fullscreenEnterButton.setPadding(
+                (int) (10 * getResources().getDisplayMetrics().density),
+                0,
+                (int) (10 * getResources().getDisplayMetrics().density),
+                0);
+        fullscreenEnterButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
@@ -215,7 +222,6 @@ public class MainActivity extends Activity {
 
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
-        tvPlayer.setOnClickListener(v -> startActivity(FlutterActivity.createDefaultIntent(this)));
         retryButton.setOnClickListener(v -> startVideo());
         fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
@@ -228,6 +234,7 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controls.setVisibility(View.GONE);
+        fullscreenEnterButton.setVisibility(View.GONE);
         fullscreenExitButton.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
@@ -244,6 +251,7 @@ public class MainActivity extends Activity {
         if (!fullscreen) return;
         fullscreen = false;
         fullscreenExitButton.setVisibility(View.GONE);
+        fullscreenEnterButton.setVisibility(View.VISIBLE);
         controls.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -392,10 +400,17 @@ public class MainActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
                 .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
-        // Place the fullscreen exit action in the controller's bottom time/progress
+        playerView.setUseController(true);
+        playerView.setControllerShowTimeoutMs(5000);
+        playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+        // Keep play/pause, seek bar, rewind/fast-forward and time controls in the
+        // original Media3 player controller, alongside fullscreen actions.
         // row, next to the elapsed and total time labels, rather than over the video.
         View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
         if (timeControls instanceof LinearLayout) {
+            ((LinearLayout) timeControls).addView(fullscreenEnterButton,
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
             ((LinearLayout) timeControls).addView(fullscreenExitButton,
                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
