@@ -1,6 +1,7 @@
 package org.videotogether.android;
 
 import android.app.Activity;
+import android.graphics.Color;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,6 +31,7 @@ import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import org.json.JSONObject;
@@ -67,7 +69,6 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
-    private Button fullscreenExitButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
@@ -116,7 +117,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(12, 10, 12, 10);
+        int screenPadding = dp(12);
+        root.setPadding(screenPadding, dp(10), screenPadding, dp(10));
 
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
@@ -182,17 +184,6 @@ public class MainActivity extends Activity {
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
-        fullscreenExitButton = new Button(this);
-        fullscreenExitButton.setText("退出全屏");
-        fullscreenExitButton.setAllCaps(false);
-        fullscreenExitButton.setTextSize(12);
-        fullscreenExitButton.setPadding(
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0,
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0);
-        fullscreenExitButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
-        fullscreenExitButton.setVisibility(View.GONE);
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
@@ -211,18 +202,20 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
     }
 
 
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
         controls.setVisibility(View.GONE);
-        fullscreenExitButton.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -231,13 +224,12 @@ public class MainActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
-        fullscreenExitButton.setVisibility(View.GONE);
         controls.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -386,14 +378,12 @@ public class MainActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
                 .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
-        // Place the fullscreen exit action in the controller's bottom time/progress
-        // row, next to the elapsed and total time labels, rather than over the video.
-        View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
-        if (timeControls instanceof LinearLayout) {
-            ((LinearLayout) timeControls).addView(fullscreenExitButton,
-                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
+        // Preserve the video's native aspect ratio on phones, tablets and in
+        // fullscreen. FIT adds letterboxing instead of stretching or cropping.
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView.setShutterBackgroundColor(Color.BLACK);
+        playerView.setKeepContentOnPlayerReset(true);
+        playerView.setUseController(true);
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
