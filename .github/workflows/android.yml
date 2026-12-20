@@ -29,6 +29,14 @@ jobs:
           flutter-version: '3.44.0'
           channel: stable
           cache: true
+      - name: Generate Flutter module host project
+        working-directory: flutter
+        run: |
+          cp pubspec.yaml /tmp/vt-pubspec.yaml
+          cp lib/main.dart /tmp/vt-main.dart
+          flutter create --template module --org org.videotogether --project-name videotogether_player --platforms android --no-pub --overwrite .
+          cp /tmp/vt-pubspec.yaml pubspec.yaml
+          cp /tmp/vt-main.dart lib/main.dart
       - name: Resolve Flutter dependencies
         working-directory: flutter
         run: flutter pub get
