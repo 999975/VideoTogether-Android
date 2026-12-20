@@ -724,6 +724,29 @@ public class MainActivity extends Activity {
         return data;
     }
 
+    // Keep untrusted remote playlists bounded before caching or sending them
+    // through the room WebSocket. A playlist larger than 8 MiB is rejected.
+    private String readPlaylistBody(okhttp3.ResponseBody body) throws IOException {
+        final int maxBytes = 8 * 1024 * 1024;
+        long declaredLength = body.contentLength();
+        if (declaredLength > maxBytes) {
+            throw new IOException("HLS 播放列表超过 8 MiB，已拒绝读取");
+        }
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        java.io.InputStream input = body.byteStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int count;
+        while ((count = input.read(buffer)) != -1) {
+            total += count;
+            if (total > maxBytes) {
+                throw new IOException("HLS 播放列表超过 8 MiB，已停止读取");
+            }
+            output.write(buffer, 0, count);
+        }
+        return output.toString("UTF-8");
+    }
+
     // VideoTogether's official relay messages ask the room host to return playlist
     // text or the absolute URL of a playlist entry. This is not a media-byte proxy.
     private void fetchAndReplyM3u8(String m3u8Url) {
@@ -738,7 +761,7 @@ public class MainActivity extends Activity {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
-                        content = response.body().string();
+                        content = readPlaylistBody(response.body());
                     }
                     cacheM3u8Content(m3u8Url, content);
                 }
@@ -764,7 +787,7 @@ public class MainActivity extends Activity {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
-                        content = response.body().string();
+                        content = readPlaylistBody(response.body());
                     }
                     cacheM3u8Content(m3u8Url, content);
                 }
