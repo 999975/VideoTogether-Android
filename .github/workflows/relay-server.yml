@@ -19,3 +19,5 @@ jobs:
           cache: false
       - name: Compile relay
         run: cd relay-server && go build -trimpath -o relay .
+      - name: Verify Docker image
+        run: docker build -t vt-hls-relay:ci relay-server
