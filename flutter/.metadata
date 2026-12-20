@@ -1,0 +1,10 @@
+version: 1
+project_type: module
+migration:
+  platforms:
+    - platform: root
+      create_revision: 6f7a3f8c2d4e5b6a7c8d9e0f1a2b3c4d5e6f7081
+      base_revision: 6f7a3f8c2d4e5b6a7c8d9e0f1a2b3c4d5e6f7081
+    - platform: android
+      create_revision: 6f7a3f8c2d4e5b6a7c8d9e0f1a2b3c4d5e6f7081
+      base_revision: 6f7a3f8c2d4e5b6a7c8d9e0f1a2b3c4d5e6f7081
