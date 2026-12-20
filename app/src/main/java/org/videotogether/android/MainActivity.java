@@ -29,7 +29,9 @@ import androidx.media3.ui.PlayerView;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.net.URI;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.OkHttpClient;
@@ -53,6 +55,9 @@ public class MainActivity extends Activity {
     private final String tempUser = UUID.randomUUID().toString();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
+    private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
+    private String lastRequestedM3u8Url = "";
 
     private final Runnable roomHeartbeat = new Runnable() {
         @Override public void run() {
@@ -284,7 +289,7 @@ public class MainActivity extends Activity {
             data.put("protected", !roomPassword.isEmpty());
             data.put("videoTitle", "VideoTogether Android");
             data.put("sendLocalTimestamp", System.currentTimeMillis() / 1000.0);
-            data.put("m3u8Url", "");
+            data.put("m3u8Url", isM3u8Url(url) ? url : "");
             sendMessage("/room/update", data);
         } catch (Exception e) {
             status.setText("同步房间状态失败：" + e.getMessage());
@@ -295,6 +300,30 @@ public class MainActivity extends Activity {
         try {
             JSONObject msg = new JSONObject(raw);
             String method = msg.optString("method", "");
+            JSONObject relayData = msg.optJSONObject("data");
+            if ("m3u8_req".equals(method) && relayData != null) {
+                if ("master".equals(role)) fetchAndReplyM3u8(relayData.optString("m3u8Url", ""));
+                return;
+            }
+            if ("url_req".equals(method) && relayData != null) {
+                if ("master".equals(role)) fetchAndReplyRealUrl(
+                        relayData.optString("m3u8Url", ""),
+                        relayData.optInt("idx", -1),
+                        relayData.optString("origin", ""));
+                return;
+            }
+            if ("m3u8_resp".equals(method) && relayData != null) {
+                String requestedUrl = relayData.optString("m3u8Url", "");
+                String content = relayData.optString("content", "");
+                if (!requestedUrl.isEmpty() && !content.isEmpty()) m3u8ContentCache.put(requestedUrl, content);
+                return;
+            }
+            if ("url_resp".equals(method) && relayData != null) {
+                String origin = relayData.optString("origin", "");
+                String real = relayData.optString("real", "");
+                if (!origin.isEmpty() && !real.isEmpty()) realUrlCache.put(origin, real);
+                return;
+            }
             if (!"/room/update".equals(method) && !"/room/join".equals(method)) {
                 if (msg.has("errorMessage")) runOnUiThread(() -> status.setText("房间错误：" + msg.optString("errorMessage")));
                 return;
@@ -309,8 +338,13 @@ public class MainActivity extends Activity {
     }
 
     private void applyRemoteState(JSONObject data) {
-        String remoteUrl = data.optString("url", "");
+        String remoteM3u8 = data.optString("m3u8Url", "");
+        String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
+        if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
+            lastRequestedM3u8Url = remoteUrl;
+            sendMessage("m3u8_req", jsonData("m3u8Url", remoteUrl));
+        }
         String currentUrl = urlInput.getText().toString().trim();
         if (!remoteUrl.equals(currentUrl)) {
             urlInput.setText(remoteUrl);
@@ -326,10 +360,94 @@ public class MainActivity extends Activity {
         status.setText("已同步房间：" + roomName + "（成员）");
     }
 
+
+    private boolean isM3u8Url(String url) {
+        if (url == null) return false;
+        String lower = url.toLowerCase();
+        int query = lower.indexOf('?');
+        if (query >= 0) lower = lower.substring(0, query);
+        return lower.endsWith(".m3u8");
+    }
+
+    private JSONObject jsonData(String key, String value) {
+        JSONObject data = new JSONObject();
+        try { data.put(key, value); } catch (Exception ignored) { }
+        return data;
+    }
+
+    // VideoTogether's official relay messages ask the room host to return playlist
+    // text or the absolute URL of a playlist entry. This is not a media-byte proxy.
+    private void fetchAndReplyM3u8(String m3u8Url) {
+        if (m3u8Url == null || m3u8Url.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                String content = m3u8ContentCache.get(m3u8Url);
+                if (content == null) {
+                    Request request = new Request.Builder().url(m3u8Url)
+                            .header("User-Agent", "VideoTogether-Android/1.0").build();
+                    try (Response response = http.newCall(request).execute()) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            throw new IllegalStateException("HTTP " + response.code());
+                        }
+                        content = response.body().string();
+                    }
+                    m3u8ContentCache.put(m3u8Url, content);
+                }
+                JSONObject data = new JSONObject();
+                data.put("m3u8Url", m3u8Url);
+                data.put("content", content);
+                sendMessage("m3u8_resp", data);
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void fetchAndReplyRealUrl(String m3u8Url, int index, String origin) {
+        if (m3u8Url == null || m3u8Url.isEmpty() || index < 0 || origin == null || origin.isEmpty()) return;
+        new Thread(() -> {
+            try {
+                String content = m3u8ContentCache.get(m3u8Url);
+                if (content == null) {
+                    Request request = new Request.Builder().url(m3u8Url)
+                            .header("User-Agent", "VideoTogether-Android/1.0").build();
+                    try (Response response = http.newCall(request).execute()) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            throw new IllegalStateException("HTTP " + response.code());
+                        }
+                        content = response.body().string();
+                    }
+                    m3u8ContentCache.put(m3u8Url, content);
+                }
+                int current = 0;
+                String resolved = null;
+                for (String raw : content.split("\\r?\\n")) {
+                    String line = raw.trim();
+                    if (line.isEmpty() || line.startsWith("#")) continue;
+                    if (current++ == index) {
+                        resolved = URI.create(m3u8Url).resolve(line).toString();
+                        break;
+                    }
+                }
+                if (resolved == null) throw new IllegalStateException("播放列表中没有对应分片");
+                realUrlCache.put(origin, resolved);
+                JSONObject data = new JSONObject();
+                data.put("origin", origin);
+                data.put("real", resolved);
+                sendMessage("url_resp", data);
+            } catch (Exception e) {
+                runOnUiThread(() -> status.setText("HLS 分片地址中继失败：" + e.getMessage()));
+            }
+        }).start();
+    }
+
     private void exitRoom() {
         role = "";
         roomName = "";
         roomPassword = "";
+        lastRequestedM3u8Url = "";
+        m3u8ContentCache.clear();
+        realUrlCache.clear();
         handler.removeCallbacks(roomHeartbeat);
         if (socket != null) {
             socket.close(1000, "leave room");
