@@ -628,7 +628,9 @@ public class MainActivity extends Activity {
     private void syncServerClockSample(int sample, long bestRttMs,
                                        double bestServerSeconds, long bestMidpointElapsedMs) {
         if (sample >= 3) {
-            if (bestServerSeconds > 0 && bestMidpointElapsedMs > 0) {
+            // Do not let an older HTTP sample overwrite a newer WebSocket
+            // four-timestamp calibration received while these samples were running.
+            if (bestServerSeconds > 0 && bestMidpointElapsedMs > serverClockAnchorElapsedMs) {
                 serverClockAnchorServerSeconds = bestServerSeconds;
                 serverClockAnchorElapsedMs = bestMidpointElapsedMs;
                 serverClockSynced = true;
