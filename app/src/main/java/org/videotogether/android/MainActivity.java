@@ -715,10 +715,13 @@ public class MainActivity extends Activity {
         @Override public void close() throws IOException { delegate.close(); }
     }
 
-    // Live HLS playlists change over time. Keep relayed playlist text fresh.
+    // Live HLS playlists change frequently. Use a short cache window so
+    // members do not repeatedly receive stale live-playlist snapshots.
+    // elapsedRealtime is monotonic and is unaffected by wall-clock changes.
     private String getFreshM3u8Content(String url) {
         Long fetchedAt = m3u8FetchedAt.get(url);
-        if (fetchedAt == null || System.currentTimeMillis() - fetchedAt > 5000) {
+        if (fetchedAt == null
+                || android.os.SystemClock.elapsedRealtime() - fetchedAt > 1000) {
             m3u8ContentCache.remove(url);
             m3u8FetchedAt.remove(url);
             return null;
@@ -728,7 +731,7 @@ public class MainActivity extends Activity {
 
     private void cacheM3u8Content(String url, String content) {
         m3u8ContentCache.put(url, content);
-        m3u8FetchedAt.put(url, System.currentTimeMillis());
+        m3u8FetchedAt.put(url, android.os.SystemClock.elapsedRealtime());
     }
 
     private boolean isM3u8Url(String url) {
