@@ -101,6 +101,15 @@ public class MainActivity extends Activity {
         }
     };
 
+    private volatile String memberRoomUrl = "";
+    private final Runnable memberHeartbeat = new Runnable() {
+        @Override public void run() {
+            if (!"member".equals(role) || socket == null || leavingRoom) return;
+            sendMemberStatus();
+            handler.postDelayed(this, 5000);
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -453,6 +462,7 @@ public class MainActivity extends Activity {
                         sendRoomState();
                     }
                     handler.removeCallbacks(roomHeartbeat);
+                    handler.removeCallbacks(memberHeartbeat);
                     if ("master".equals(role)) {
                         handler.postDelayed(roomHeartbeat, 2000);
                     }
@@ -539,6 +549,23 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void sendMemberStatus() {
+        if (socket == null || !"member".equals(role) || leavingRoom) return;
+        try {
+            JSONObject data = new JSONObject();
+            data.put("password", roomPassword);
+            data.put("roomName", roomName);
+            data.put("sendLocalTimestamp", System.currentTimeMillis() / 1000.0);
+            data.put("userId", tempUser);
+            data.put("isLoadding", player != null
+                    && player.getPlaybackState() == Player.STATE_BUFFERING);
+            data.put("currentUrl", memberRoomUrl);
+            sendMessage("/room/update_member", data);
+        } catch (Exception e) {
+            status.setText("更新成员状态失败：" + e.getMessage());
+        }
+    }
+
     private void handleRoomClockReply(JSONObject data) {
         // The official server echoes T1 and supplies server receive/send times (T2/T3).
         double t1 = data.optDouble("sendLocalTimestamp", 0);
@@ -615,8 +642,17 @@ public class MainActivity extends Activity {
             if (roomData == null) roomData = data;
             final JSONObject stateData = roomData;
             runOnUiThread(() -> {
-                if ("member".equals(role)) applyRemoteState(stateData);
-                else status.setText("房间已建立：" + roomName + "（房主）");
+                if ("member".equals(role)) {
+                    memberRoomUrl = stateData.optString("url", memberRoomUrl);
+                    applyRemoteState(stateData);
+                    if ("/room/join".equals(method)) {
+                        handler.removeCallbacks(memberHeartbeat);
+                        sendMemberStatus();
+                        handler.postDelayed(memberHeartbeat, 5000);
+                    }
+                } else {
+                    status.setText("房间已建立：" + roomName + "（房主）");
+                }
             });
         } catch (Exception ignored) { }
     }
@@ -974,6 +1010,8 @@ public class MainActivity extends Activity {
         realUrlCache.clear();
         pendingPlaylistRequests.clear();
         handler.removeCallbacks(roomHeartbeat);
+        handler.removeCallbacks(memberHeartbeat);
+        memberRoomUrl = "";
         if (socket != null) {
             socket.close(1000, "leave room");
             socket = null;
@@ -991,6 +1029,7 @@ public class MainActivity extends Activity {
         socketGeneration++;
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
+        handler.removeCallbacks(memberHeartbeat);
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
         if (videoCache != null) { videoCache.release(); videoCache = null; }
