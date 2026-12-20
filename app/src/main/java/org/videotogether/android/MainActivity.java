@@ -34,6 +34,7 @@ import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import org.json.JSONObject;
@@ -312,7 +313,15 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controlsScroll.setVisibility(View.GONE);
+        // Remove the page's normal 14dp inset so video reaches every screen edge.
+        root.setPadding(0, 0, 0, 0);
+        root.setBackgroundColor(Color.BLACK);
+        playerView.setBackgroundColor(Color.BLACK);
+        // Fill the display; a small amount of the source image may be cropped.
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
+        getWindow().setStatusBarColor(Color.BLACK);
+        getWindow().setNavigationBarColor(Color.BLACK);
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -327,7 +336,12 @@ public class MainActivity extends Activity {
         if (!fullscreen) return;
         fullscreen = false;
         controlsScroll.setVisibility(View.VISIBLE);
+        root.setPadding(dp(14), dp(8), dp(14), dp(10));
+        root.setBackgroundColor(Color.rgb(10, 15, 27));
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
+        getWindow().setStatusBarColor(Color.rgb(10, 15, 27));
+        getWindow().setNavigationBarColor(Color.rgb(10, 15, 27));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
     }
