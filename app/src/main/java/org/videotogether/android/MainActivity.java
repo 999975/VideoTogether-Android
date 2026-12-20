@@ -1162,17 +1162,19 @@ public class MainActivity extends Activity {
             JSONObject values = new JSONObject();
             values.put("name", roomName);
             values.put("password", roomPassword);
-            byte[] iv = new byte[12];
-            new java.security.SecureRandom().nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+            // Let Android Keystore generate the IV. The key is configured to
+            // require randomized encryption and rejects caller-supplied IVs.
+            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey());
             byte[] encrypted = cipher.doFinal(values.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
             byte[] all = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, all, 0, iv.length);
             System.arraycopy(encrypted, 0, all, iv.length, encrypted.length);
             String stored = Base64.encodeToString(all, Base64.NO_WRAP);
-            getSharedPreferences("room_secure", MODE_PRIVATE).edit()
-                    .putString("credentials", stored).apply();
+            boolean saved = getSharedPreferences("room_secure", MODE_PRIVATE).edit()
+                    .putString("credentials", stored).commit();
+            if (!saved) status.setText("房间信息写入失败，请检查设备存储空间。");
         } catch (Exception e) {
             status.setText("房间信息保存失败：" + e.getMessage());
         }
