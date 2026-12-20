@@ -50,7 +50,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final player = _player ??= await YlPlayerController.create(
         options: const YlPlayerOptions(
           decoderPolicy: YlDecoderPolicy.hardwarePreferred,
-          audioPolicy: YlAudioPolicy.pluginManagedMediaPlayback,
+          audioPolicy: YlAudioPolicy.appManaged,
         ),
       );
       final source = YlNetworkSource(uri);
@@ -67,6 +67,7 @@ class _PlayerPageState extends State<PlayerPage> {
       });
       await session.ready;
       await session.play();
+      await session.firstFrame;
       if (!mounted) return;
       setState(() {
         _playing = true;
