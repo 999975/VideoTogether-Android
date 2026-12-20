@@ -1,0 +1,16 @@
+name: videotogether_player
+description: Embedded TVBox-style player module for VideoTogether Android.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: ">=3.12.0 <4.0.0"
+  flutter: ">=3.44.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  yl_player: 0.2.0-dev.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
