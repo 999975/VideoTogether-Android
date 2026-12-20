@@ -120,8 +120,9 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int screenPadding = dp(12);
-        root.setPadding(screenPadding, dp(10), screenPadding, dp(10));
+        // Use the full app width on phones and tablets; horizontal padding
+        // exposed the default white window background as side strips.
+        root.setPadding(0, dp(10), 0, dp(10));
 
         controlsScroll = new ScrollView(this);
         controlsScroll.setFillViewport(false);
