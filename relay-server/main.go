@@ -118,7 +118,7 @@ func (r *relay) handle(w http.ResponseWriter, req *http.Request) {
 	}
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
 	isPlaylist := strings.Contains(ct, "mpegurl") || strings.HasSuffix(strings.ToLower(target.Path), ".m3u8")
-	if isPlaylist {
+	if isPlaylist && req.Method == http.MethodGet {
 		body, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 		if e != nil { http.Error(w, "playlist read failed", http.StatusBadGateway); return }
 		base := target
@@ -138,6 +138,9 @@ func (r *relay) handle(w http.ResponseWriter, req *http.Request) {
 			ref, e := base.Parse(trim)
 			if e == nil && r.validate(ref) == nil { lines[i] = strings.Replace(line, trim, r.proxyURL(ref.String()), 1) }
 		}
+		// Rewriting playlist URIs changes its byte length. Do not forward the
+		// upstream Content-Length or clients may truncate the rewritten playlist.
+		w.Header().Del("Content-Length")
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		w.WriteHeader(resp.StatusCode); _, _ = io.WriteString(w, strings.Join(lines, "\n")); return
 	}
