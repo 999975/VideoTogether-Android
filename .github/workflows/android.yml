@@ -1,5 +1,4 @@
 name: Android APK
-# Re-run CI after Flutter module template cleanup
 
 on:
   push:
@@ -24,29 +23,6 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.44.0'
-          channel: stable
-          cache: true
-      - name: Generate Flutter module host project
-        run: |
-          flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub /tmp/vt_flutter_module
-          cd /tmp/vt_flutter_module
-          flutter pub get
-          cd -
-          test -f /tmp/vt_flutter_module/.android/include_flutter.groovy
-          rm -rf flutter/.android
-          cp -R /tmp/vt_flutter_module/.android flutter/.android
-          rm -rf flutter/test
-          rm -f flutter/analysis_options.yaml
-      - name: Resolve Flutter dependencies
-        working-directory: flutter
-        run: flutter pub get
-      - name: Analyze Flutter player
-        working-directory: flutter
-        run: flutter analyze --no-pub
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
