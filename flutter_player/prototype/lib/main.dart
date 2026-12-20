@@ -45,12 +45,15 @@ class _PlayerPageState extends State<PlayerPage> {
   final VideoTogetherRoomClient _roomClient = VideoTogetherRoomClient();
   VideoTogetherRoomState? _roomState;
   StreamSubscription<VideoTogetherRoomState>? _roomSubscription;
+  StreamSubscription<YlPlayerState>? _playerStateSubscription;
   late final Future<YlPlayerController> _playerFuture;
   YlPlaybackSession? _session;
   bool _busy = false;
   bool _playing = false;
   bool _roomConnecting = false;
   bool _roomJoined = false;
+  bool _applyingRemotePlayback = false;
+  String _currentUrl = '';
   String _status = '请输入 MP4 或 M3U8 视频地址';
   int _generation = 0;
 
@@ -68,6 +71,9 @@ class _PlayerPageState extends State<PlayerPage> {
           _roomJoined = false;
         }
       });
+      if (state.role == VideoTogetherRoomRole.member && state.videoUrl.isNotEmpty) {
+        unawaited(_applyRemotePlayback(state));
+      }
     });
     VideoTogetherRoomClient.loadLastRoom().then((saved) {
       if (!mounted) return;
@@ -78,6 +84,17 @@ class _PlayerPageState extends State<PlayerPage> {
         audioPolicy: YlAudioPolicy.pluginManagedMediaPlayback,
       ),
     );
+    _playerFuture.then((player) {
+      if (!mounted) return;
+      _playerStateSubscription = player.states.listen((state) {
+        if (!mounted || _roomState?.role != VideoTogetherRoomRole.host) return;
+        _roomClient.updatePlayback(
+          url: _currentUrl,
+          currentTime: state.timeline.position.inMilliseconds / 1000.0,
+          paused: state.status != YlPlaybackStatus.playing,
+        );
+      });
+    });
   }
 
   @override
@@ -87,6 +104,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _roomName.dispose();
     _roomPassword.dispose();
     unawaited(_roomSubscription?.cancel());
+    unawaited(_playerStateSubscription?.cancel());
     unawaited(_roomClient.dispose());
     unawaited(_disposePlayer());
     super.dispose();
@@ -155,6 +173,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
 
     final generation = ++_generation;
+    _currentUrl = raw;
     _setStatus('正在连接视频源…', busy: true);
     try {
       final session = await player.load(
@@ -204,6 +223,57 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  Future<void> _applyRemotePlayback(VideoTogetherRoomState state) async {
+    if (_applyingRemotePlayback ||
+        state.role != VideoTogetherRoomRole.member ||
+        state.videoUrl.isEmpty) return;
+    _applyingRemotePlayback = true;
+    try {
+      final player = await _playerFuture;
+      if (_currentUrl != state.videoUrl || _session == null) {
+        _currentUrl = state.videoUrl;
+        _url.text = state.videoUrl;
+        final uri = Uri.tryParse(state.videoUrl);
+        if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+          _setStatus('房主发送的视频地址无效');
+          return;
+        }
+        final session = await player.load(
+          YlNetworkSource(uri, intent: YlStreamIntent.onDemand),
+          options: const YlLoadOptions(
+            bufferStrategy: YlBufferStrategy.automatic(),
+          ),
+        );
+        _session = session;
+        await session.ready;
+      }
+      final session = _session;
+      if (session == null) return;
+      final target = Duration(milliseconds: (state.currentTime * 1000).round());
+      final current = player.state.timeline.position;
+      if ((current - target).inMilliseconds.abs() > 1800) {
+        await session.seekTo(target);
+      }
+      await session.setPlaybackSpeed(state.playbackRate);
+      if (state.paused) {
+        await session.pause();
+      } else {
+        await session.play();
+      }
+      if (mounted) {
+        setState(() {
+          _playing = !state.paused;
+          _busy = false;
+          _status = '已同步房主播放状态';
+        });
+      }
+    } catch (error) {
+      _setStatus('同步房主播放状态失败：${_errorText(error)}');
+    } finally {
+      _applyingRemotePlayback = false;
+    }
+  }
+
   Future<void> _togglePlayback() async {
     final session = _session;
     if (session == null) return;
@@ -230,6 +300,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted || generation != _generation) return;
       setState(() {
         _session = null;
+        _currentUrl = '';
         _playing = false;
         _busy = false;
         _status = '已停止';
