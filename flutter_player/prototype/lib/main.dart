@@ -1,0 +1,315 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:yl_player/yl_player.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  runApp(const VideoTogetherFlutterApp());
+}
+
+class VideoTogetherFlutterApp extends StatelessWidget {
+  const VideoTogetherFlutterApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF3B82F6),
+            brightness: Brightness.dark,
+          ),
+          scaffoldBackgroundColor: const Color(0xFF0A0F1B),
+          useMaterial3: true,
+        ),
+        home: const PlayerPage(),
+      );
+}
+
+class PlayerPage extends StatefulWidget {
+  const PlayerPage({super.key});
+
+  @override
+  State<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends State<PlayerPage> {
+  final TextEditingController _url = TextEditingController();
+  late final Future<YlPlayerController> _playerFuture;
+  YlPlaybackSession? _session;
+  bool _busy = false;
+  bool _playing = false;
+  String _status = '请输入 MP4 或 M3U8 视频地址';
+  int _generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _playerFuture = YlPlayerController.create(
+      options: const YlPlayerOptions(
+        audioPolicy: YlAudioPolicy.pluginManagedMediaPlayback,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _url.dispose();
+    unawaited(_disposePlayer());
+    super.dispose();
+  }
+
+  Future<void> _disposePlayer() async {
+    try {
+      final player = await _playerFuture;
+      await player.dispose();
+    } catch (_) {
+      // Player creation failure is already shown in the UI.
+    }
+  }
+
+  void _setStatus(String value, {bool busy = false}) {
+    if (!mounted) return;
+    setState(() {
+      _status = value;
+      _busy = busy;
+    });
+  }
+
+  String _errorText(Object error) {
+    if (error is YlPlayerException) return error.failure.message;
+    return error.toString();
+  }
+
+  Future<void> _load(YlPlayerController player) async {
+    final raw = _url.text.trim();
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      _setStatus('视频地址无效，请输入完整的 HTTP / HTTPS 链接');
+      return;
+    }
+
+    final generation = ++_generation;
+    _setStatus('正在连接视频源…', busy: true);
+    try {
+      final session = await player.load(
+        YlNetworkSource(uri, intent: YlStreamIntent.onDemand),
+        options: const YlLoadOptions(
+          bufferStrategy: YlBufferStrategy.automatic(),
+        ),
+      );
+      if (!mounted || generation != _generation) return;
+      _session = session;
+      await session.ready;
+      if (!mounted || generation != _generation) return;
+      await session.play();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _playing = true;
+        _busy = false;
+        _status = '播放器已就绪，正在播放';
+      });
+      unawaited(_waitForFirstFrame(session, generation));
+    } catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _busy = false;
+          _playing = false;
+          _status = '播放失败：${_errorText(error)}';
+        });
+      }
+    }
+  }
+
+  Future<void> _waitForFirstFrame(
+    YlPlaybackSession session,
+    int generation,
+  ) async {
+    try {
+      await session.firstFrame;
+      if (mounted && generation == _generation &&
+          identical(_session, session)) {
+        _setStatus('视频画面已显示');
+      }
+    } catch (error) {
+      if (mounted && generation == _generation &&
+          identical(_session, session)) {
+        _setStatus('视频画面启动失败：${_errorText(error)}');
+      }
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    final session = _session;
+    if (session == null) return;
+    try {
+      if (_playing) {
+        await session.pause();
+      } else {
+        await session.play();
+      }
+      if (!mounted) return;
+      setState(() {
+        _playing = !_playing;
+        _status = _playing ? '正在播放' : '已暂停';
+      });
+    } catch (error) {
+      _setStatus('播放控制失败：${_errorText(error)}');
+    }
+  }
+
+  Future<void> _stop(YlPlayerController player) async {
+    final generation = ++_generation;
+    try {
+      await player.stop();
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _session = null;
+        _playing = false;
+        _busy = false;
+        _status = '已停止';
+      });
+    } catch (error) {
+      _setStatus('停止失败：${_errorText(error)}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: FutureBuilder<YlPlayerController>(
+            future: _playerFuture,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Text('播放器初始化失败：${snapshot.error}'),
+                );
+              }
+              final player = snapshot.data;
+              if (player == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.play_circle_fill,
+                            color: Color(0xFF60A5FA), size: 28),
+                        const SizedBox(width: 9),
+                        const Expanded(
+                          child: Text(
+                            'VideoTogether',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        const Text('Flutter · yl_player',
+                            style: TextStyle(color: Colors.white54)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: ColoredBox(
+                          color: Colors.black,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              YlPlayerView(
+                                controller: player,
+                                placeholder: const Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                              ),
+                              if (_busy)
+                                const Center(
+                                  child: CircularProgressIndicator(),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextField(
+                          controller: _url,
+                          keyboardType: TextInputType.url,
+                          decoration: InputDecoration(
+                            hintText: '粘贴视频直链（MP4 / M3U8）',
+                            filled: true,
+                            fillColor: const Color(0xFF182235),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                          onSubmitted: (_) => _load(player),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _busy ? null : () => _load(player),
+                                icon: const Icon(Icons.play_arrow),
+                                label: const Text('播放'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _session == null ? null : _togglePlayback,
+                                icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+                                label: Text(_playing ? '暂停' : '继续'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _session == null ? null : () => _stop(player),
+                                icon: const Icon(Icons.stop),
+                                label: const Text('停止'),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _status,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+}
