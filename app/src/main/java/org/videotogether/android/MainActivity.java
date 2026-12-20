@@ -937,6 +937,9 @@ public class MainActivity extends Activity {
     // text or the absolute URL of a playlist entry. This is not a media-byte proxy.
     private void fetchAndReplyM3u8(String m3u8Url) {
         if (m3u8Url == null || m3u8Url.isEmpty()) return;
+        final int requestGeneration = socketGeneration;
+        final WebSocket requestSocket = socket;
+        if (requestSocket == null || !"master".equals(role) || leavingRoom) return;
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
@@ -949,20 +952,33 @@ public class MainActivity extends Activity {
                         }
                         content = readPlaylistBody(response.body());
                     }
-                    cacheM3u8Content(m3u8Url, content);
                 }
+                // A playlist fetch may outlive the room. Never cache or relay its
+                // result after leaving, reconnecting, or joining another room.
+                if (requestGeneration != socketGeneration || socket != requestSocket
+                        || leavingRoom || !"master".equals(role)) return;
+                cacheM3u8Content(m3u8Url, content);
                 JSONObject data = new JSONObject();
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
-                sendMessage("m3u8_resp", data);
+                JSONObject message = new JSONObject();
+                message.put("method", "m3u8_resp");
+                message.put("data", data);
+                requestSocket.send(message.toString());
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
+                if (requestGeneration == socketGeneration && socket == requestSocket
+                        && !leavingRoom && "master".equals(role)) {
+                    runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
+                }
             }
         }).start();
     }
 
     private void fetchAndReplyRealUrl(String m3u8Url, int index, String origin) {
         if (m3u8Url == null || m3u8Url.isEmpty() || index < 0 || origin == null || origin.isEmpty()) return;
+        final int requestGeneration = socketGeneration;
+        final WebSocket requestSocket = socket;
+        if (requestSocket == null || !"master".equals(role) || leavingRoom) return;
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
@@ -975,7 +991,6 @@ public class MainActivity extends Activity {
                         }
                         content = readPlaylistBody(response.body());
                     }
-                    cacheM3u8Content(m3u8Url, content);
                 }
                 int current = 0;
                 String resolved = null;
@@ -988,13 +1003,22 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (resolved == null) throw new IllegalStateException("播放列表中没有对应分片");
+                if (requestGeneration != socketGeneration || socket != requestSocket
+                        || leavingRoom || !"master".equals(role)) return;
+                cacheM3u8Content(m3u8Url, content);
                 realUrlCache.put(origin, resolved);
                 JSONObject data = new JSONObject();
                 data.put("origin", origin);
                 data.put("real", resolved);
-                sendMessage("url_resp", data);
+                JSONObject message = new JSONObject();
+                message.put("method", "url_resp");
+                message.put("data", data);
+                requestSocket.send(message.toString());
             } catch (Exception e) {
-                runOnUiThread(() -> status.setText("HLS 分片地址中继失败：" + e.getMessage()));
+                if (requestGeneration == socketGeneration && socket == requestSocket
+                        && !leavingRoom && "master".equals(role)) {
+                    runOnUiThread(() -> status.setText("HLS 分片地址中继失败：" + e.getMessage()));
+                }
             }
         }).start();
     }
