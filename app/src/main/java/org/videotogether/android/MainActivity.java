@@ -310,9 +310,8 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        fullscreenToggleButton.setOnClickListener(v -> {
-            if (fullscreen) exitFullscreen(); else enterFullscreen();
-        });
+        // The progress-bar control only enters fullscreen; Back exits fullscreen.
+        fullscreenToggleButton.setOnClickListener(v -> enterFullscreen());
         // Do not attach a click listener to PlayerView: pausing must not exit fullscreen.
         create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
@@ -324,7 +323,7 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controlsScroll.setVisibility(View.GONE);
-        fullscreenToggleButton.setText("退出全屏");
+        fullscreenToggleButton.setVisibility(View.GONE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -339,7 +338,7 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
-        fullscreenToggleButton.setText("全屏");
+        fullscreenToggleButton.setVisibility(View.VISIBLE);
         controlsScroll.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -491,9 +490,8 @@ public class MainActivity extends Activity {
         playerView.setUseController(true);
         playerView.setControllerShowTimeoutMs(5000);
         playerView.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
-        // Keep play/pause, seek bar, rewind/fast-forward and time controls in the
-        // original Media3 player controller, alongside fullscreen actions.
-        // row, next to the elapsed and total time labels, rather than over the video.
+        // Place a single fullscreen-entry control beside the time labels.
+        // The control disappears in fullscreen; Back exits fullscreen.
         View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
         if (timeControls instanceof LinearLayout) {
             ((LinearLayout) timeControls).addView(fullscreenToggleButton,
