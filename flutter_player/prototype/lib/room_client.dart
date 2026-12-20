@@ -134,7 +134,17 @@ class VideoTogetherRoomClient {
     } catch (error) {
       _heartbeat?.cancel();
       _heartbeat = null;
+      final failedSocket = _socket;
+      _socket = null;
       _emit('加入房间失败', error: error.toString());
+      _role = null;
+      if (failedSocket != null) {
+        try {
+          await failedSocket.close(WebSocketStatus.normalClosure, 'join failed');
+        } catch (_) {
+          // Ignore cleanup errors; preserve the original connection error.
+        }
+      }
     } finally {
       _joinCompleter = null;
     }
