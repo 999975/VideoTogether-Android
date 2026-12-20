@@ -1,0 +1,204 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum VideoTogetherRoomRole { host, member }
+
+class VideoTogetherRoomState {
+  const VideoTogetherRoomState({
+    required this.roomName,
+    required this.role,
+    required this.memberCount,
+    required this.status,
+    this.error,
+  });
+
+  final String roomName;
+  final VideoTogetherRoomRole role;
+  final int memberCount;
+  final String status;
+  final String? error;
+}
+
+class VideoTogetherRoomClient {
+  static const _endpoint = 'wss://vt.panghair.com:5000/ws?language=zh-cn';
+  static const _lastRoomKey = 'last_room_name';
+  static const _lastRoleKey = 'last_room_role';
+
+  final StreamController<VideoTogetherRoomState> _states =
+      StreamController<VideoTogetherRoomState>.broadcast();
+
+  WebSocket? _socket;
+  Timer? _heartbeat;
+  String _roomName = '';
+  String _password = '';
+  String _userId = '';
+  VideoTogetherRoomRole? _role;
+  int _memberCount = 0;
+  bool _disposed = false;
+
+  Stream<VideoTogetherRoomState> get states => _states.stream;
+
+  static Future<Map<String, String>> loadLastRoom() async {
+    final prefs = await SharedPreferences.getInstance();
+    return {
+      'name': prefs.getString(_lastRoomKey) ?? '',
+      'role': prefs.getString(_lastRoleKey) ?? 'member',
+    };
+  }
+
+  Future<void> connect({
+    required String roomName,
+    required String password,
+    required VideoTogetherRoomRole role,
+  }) async {
+    await leave();
+    _roomName = roomName.trim();
+    _password = password;
+    _role = role;
+    _userId = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
+    _memberCount = 0;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_lastRoomKey, _roomName);
+    await prefs.setString(_lastRoleKey, role.name);
+
+    _emit('正在连接房间…');
+    try {
+      final socket = await WebSocket.connect(_endpoint);
+      if (_disposed || _role == null) {
+        await socket.close();
+        return;
+      }
+      _socket = socket;
+      socket.listen(
+        _handleMessage,
+        onError: (Object error) {
+          _emit('房间连接中断', error: error.toString());
+        },
+        onDone: () {
+          _heartbeat?.cancel();
+          _socket = null;
+          if (_role != null) _emit('房间连接已断开');
+        },
+        cancelOnError: false,
+      );
+
+      if (role == VideoTogetherRoomRole.member) {
+        _send('/room/join', {
+          'name': _roomName,
+          'password': _password,
+        });
+        _heartbeat = Timer.periodic(
+          const Duration(seconds: 5),
+          (_) => _sendMemberStatus(),
+        );
+        _sendMemberStatus();
+      } else {
+        _sendHostState();
+        _heartbeat = Timer.periodic(
+          const Duration(seconds: 2),
+          (_) => _sendHostState(),
+        );
+      }
+      _emit('已连接房间服务');
+    } catch (error) {
+      _emit('房间连接失败', error: error.toString());
+    }
+  }
+
+  void _send(String method, Map<String, Object?> data) {
+    final socket = _socket;
+    if (socket == null) return;
+    socket.add(jsonEncode({'method': method, 'data': data}));
+  }
+
+  void _sendHostState() {
+    if (_role != VideoTogetherRoomRole.host) return;
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    _send('/room/update', {
+      'tempUser': _userId,
+      'password': _password,
+      'name': _roomName,
+      'playbackRate': 1.0,
+      'currentTime': 0.0,
+      'paused': true,
+      'url': '',
+      'lastUpdateClientTime': now,
+      'duration': 0.0,
+      'protected': _password.isNotEmpty,
+      'videoTitle': 'VideoTogether',
+      'sendLocalTimestamp': now,
+      'm3u8Url': '',
+    });
+  }
+
+  void _sendMemberStatus() {
+    if (_role != VideoTogetherRoomRole.member) return;
+    final now = DateTime.now().millisecondsSinceEpoch / 1000.0;
+    _send('/room/update_member', {
+      'password': _password,
+      'roomName': _roomName,
+      'sendLocalTimestamp': now,
+      'userId': _userId,
+      'isLoadding': false,
+      'currentUrl': '',
+    });
+  }
+
+  void _handleMessage(dynamic raw) {
+    try {
+      final decoded = jsonDecode(raw as String);
+      if (decoded is! Map<String, dynamic>) return;
+      final error = decoded['errorMessage'];
+      if (error != null && error.toString().isNotEmpty) {
+        _emit('房间操作失败', error: error.toString());
+        return;
+      }
+      final data = decoded['data'];
+      if (data is! Map<String, dynamic>) return;
+      final room = data['room'];
+      if (room is Map<String, dynamic>) {
+        final count = room['memberCount'];
+        if (count is num) _memberCount = count.toInt();
+        _emit('房间已连接');
+      }
+    } catch (_) {
+      // Ignore unrelated or malformed room-service messages.
+    }
+  }
+
+  void _emit(String status, {String? error}) {
+    if (_disposed || _roomName.isEmpty) return;
+    _states.add(VideoTogetherRoomState(
+      roomName: _roomName,
+      role: _role ?? VideoTogetherRoomRole.member,
+      memberCount: _memberCount,
+      status: status,
+      error: error,
+    ));
+  }
+
+  Future<void> leave() async {
+    _heartbeat?.cancel();
+    _heartbeat = null;
+    final socket = _socket;
+    _socket = null;
+    _role = null;
+    if (socket != null) {
+      await socket.close(WebSocketStatus.normalClosure, 'leave room');
+    }
+    _roomName = '';
+    _password = '';
+    _memberCount = 0;
+  }
+
+  Future<void> dispose() async {
+    _disposed = true;
+    await leave();
+    await _states.close();
+  }
+}
