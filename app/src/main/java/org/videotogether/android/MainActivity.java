@@ -347,8 +347,17 @@ public class MainActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
-                else if (state == Player.STATE_READY) status.setText("播放就绪；自动预缓存已启用（上限 512 MB）。");
+                else if (state == Player.STATE_READY) {
+                    retryButton.setVisibility(View.GONE);
+                    status.setText("播放就绪；自动预缓存已启用（上限 512 MB）。");
+                }
                 else if (state == Player.STATE_ENDED) status.setText("播放结束。");
+            }
+            @Override public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                retryButton.setVisibility(View.VISIBLE);
+                status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
+                        (error.getMessage() == null ? "未知错误" : error.getMessage()) +
+                        "。请检查直链、网络或中继设置后重试。");
             }
         });
     }
@@ -359,6 +368,8 @@ public class MainActivity extends Activity {
             status.setText("请输入有效的 http/https MP4 或 m3u8 视频直链。");
             return;
         }
+        getPreferences(MODE_PRIVATE).edit().putString("last_video_url", url).apply();
+        retryButton.setVisibility(View.GONE);
         player.setMediaItem(MediaItem.fromUri(url));
         player.prepare();
         player.play();
