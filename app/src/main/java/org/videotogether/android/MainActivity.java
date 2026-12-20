@@ -8,6 +8,10 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.net.Uri;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -41,6 +45,13 @@ import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -54,7 +65,8 @@ public class MainActivity extends Activity {
     private PlayerView playerView;
     private LinearLayout root, controls;
     private boolean fullscreen = false;
-    private EditText urlInput, roomInput, passwordInput;
+    private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
+    private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
     private WebSocket socket;
@@ -98,6 +110,21 @@ public class MainActivity extends Activity {
         urlInput.setHint("视频直链：MP4 / m3u8");
         controls.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
 
+        relayUrlInput = new EditText(this);
+        relayUrlInput.setSingleLine(true);
+        relayUrlInput.setHint("HLS 中继服务器地址（https://...）");
+        controls.addView(relayUrlInput, new LinearLayout.LayoutParams(-1, -2));
+
+        relayTokenInput = new EditText(this);
+        relayTokenInput.setSingleLine(true);
+        relayTokenInput.setHint("中继访问令牌（留空则关闭中继）");
+        relayTokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        controls.addView(relayTokenInput, new LinearLayout.LayoutParams(-1, -2));
+
+        Button saveRelay = new Button(this);
+        saveRelay.setText("保存中继设置");
+        controls.addView(saveRelay, new LinearLayout.LayoutParams(-1, -2));
+
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
@@ -134,12 +161,14 @@ public class MainActivity extends Activity {
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
 
+        loadRelaySettings();
         initializePlayer();
         http = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .build();
 
+        saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         playerView.setOnClickListener(v -> { if (fullscreen) exitFullscreen(); });
         create.setOnClickListener(v -> createRoom());
@@ -178,13 +207,121 @@ public class MainActivity extends Activity {
         else super.onBackPressed();
     }
 
+
+    private SecretKey relayEncryptionKey() throws Exception {
+        final String alias = "videotogether_relay_config";
+        KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+        store.load(null);
+        if (store.containsAlias(alias)) return (SecretKey) store.getKey(alias, null);
+        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(new KeyGenParameterSpec.Builder(alias,
+                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true).build());
+        return generator.generateKey();
+    }
+
+    private void loadRelaySettings() {
+        try {
+            String stored = getSharedPreferences("relay_secure", MODE_PRIVATE).getString("config", "");
+            if (!stored.isEmpty()) {
+                byte[] all = Base64.decode(stored, Base64.NO_WRAP);
+                byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
+                byte[] encrypted = java.util.Arrays.copyOfRange(all, 12, all.length);
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+                String[] values = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8).split("\\n", 2);
+                relayEndpoint = values.length > 0 ? values[0] : "";
+                relayToken = values.length > 1 ? values[1] : "";
+            }
+        } catch (Exception e) {
+            relayEndpoint = ""; relayToken = "";
+        }
+        if (relayUrlInput != null) relayUrlInput.setText(relayEndpoint);
+        if (relayTokenInput != null) relayTokenInput.setText(relayToken);
+    }
+
+    private void saveRelaySettings() {
+        String endpoint = relayUrlInput.getText().toString().trim().replaceAll("/+$", "");
+        String token = relayTokenInput.getText().toString().trim();
+        if (!endpoint.isEmpty() && (!endpoint.startsWith("https://") || token.length() < 32)) {
+            status.setText("中继地址必须使用 HTTPS，令牌至少 32 个字符；也可将两项留空关闭中继。");
+            return;
+        }
+        if (endpoint.isEmpty()) token = "";
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey());
+            byte[] encrypted = cipher.doFinal((endpoint + "\n" + token).getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
+            byte[] all = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, all, 0, iv.length);
+            System.arraycopy(encrypted, 0, all, iv.length, encrypted.length);
+            getSharedPreferences("relay_secure", MODE_PRIVATE).edit()
+                    .putString("config", Base64.encodeToString(all, Base64.NO_WRAP)).apply();
+            relayEndpoint = endpoint;
+            relayToken = token;
+            status.setText(endpoint.isEmpty() ? "已关闭 HLS 中继。" : "中继设置已加密保存；重新播放视频后生效。");
+        } catch (Exception e) {
+            status.setText("保存中继设置失败：" + e.getMessage());
+        }
+    }
+
+    private final class RelayRoutingDataSource implements DataSource {
+        private final DataSource original;
+        private DataSource active;
+        RelayRoutingDataSource(DataSource original) { this.original = original; }
+
+        @Override public void addTransferListener(TransferListener listener) {
+            original.addTransferListener(listener);
+        }
+
+        @Override public long open(DataSpec spec) throws IOException {
+            String endpoint = relayEndpoint;
+            String token = relayToken;
+            String sourceUrl = spec.uri.toString();
+            if (endpoint.isEmpty() || token.isEmpty()) {
+                active = original;
+                return active.open(spec);
+            }
+            try {
+                boolean alreadyRelayed = sourceUrl.startsWith(endpoint + "/");
+                String routed = alreadyRelayed ? sourceUrl
+                        : endpoint + "/proxy?url=" + URLEncoder.encode(sourceUrl, "UTF-8");
+                androidx.media3.datasource.DefaultHttpDataSource.Factory factory =
+                        new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                                .setConnectTimeoutMs(15000)
+                                .setReadTimeoutMs(30000)
+                                .setDefaultRequestProperties(Collections.singletonMap("Authorization", "Bearer " + token));
+                active = factory.createDataSource();
+                DataSpec routedSpec = spec.buildUpon().setUri(Uri.parse(routed)).build();
+                return active.open(routedSpec);
+            } catch (Exception e) {
+                if (e instanceof IOException) throw (IOException) e;
+                throw new IOException("无法构建中继请求", e);
+            }
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            return active.read(buffer, offset, length);
+        }
+        @Override public Uri getUri() { return active == null ? null : active.getUri(); }
+        @Override public Map<String, List<String>> getResponseHeaders() {
+            return active == null ? Collections.emptyMap() : active.getResponseHeaders();
+        }
+        @Override public void close() throws IOException {
+            if (active != null) { active.close(); active = null; }
+        }
+    }
+
     private void initializePlayer() {
         File cacheDir = new File(getCacheDir(), "video_prefetch");
         videoCache = new SimpleCache(cacheDir,
                 new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
                 new StandaloneDatabaseProvider(this));
         DataSource.Factory upstream = new DefaultDataSource.Factory(this);
-        DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(upstream.createDataSource());
+        DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(new RelayRoutingDataSource(upstream.createDataSource()));
         CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                 .setCache(videoCache)
                 .setUpstreamDataSourceFactory(roomAwareUpstream)
