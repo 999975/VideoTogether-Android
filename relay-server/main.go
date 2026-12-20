@@ -74,9 +74,7 @@ func (r *relay) safeDial(ctx context.Context, network, address string) (net.Conn
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host); if err != nil { return nil, err }
 	var last error
 	for _, ip := range ips {
-		a, ok := netip.AddrFromSlice(ip)
-		if !ok { continue }
-		a = a.Unmap()
+		a := ip.Unmap()
 		if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() { continue }
 		d := net.Dialer{Timeout: 10*time.Second}
 		c, e := d.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
