@@ -609,8 +609,13 @@ public class MainActivity extends Activity {
             }
             JSONObject data = msg.optJSONObject("data");
             if (data == null) return;
+            // Official VideoTogether RoomResponse wraps the actual room
+            // snapshot in data.room for join, host updates and member updates.
+            JSONObject roomData = data.optJSONObject("room");
+            if (roomData == null) roomData = data;
+            final JSONObject stateData = roomData;
             runOnUiThread(() -> {
-                if ("member".equals(role)) applyRemoteState(data);
+                if ("member".equals(role)) applyRemoteState(stateData);
                 else status.setText("房间已建立：" + roomName + "（房主）");
             });
         } catch (Exception ignored) { }
