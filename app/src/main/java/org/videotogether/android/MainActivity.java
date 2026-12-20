@@ -2,6 +2,8 @@ package org.videotogether.android;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -22,50 +24,103 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.ui.PlayerView;
 
+import org.json.JSONObject;
+
 import java.io.File;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.WebSocket;
+import okhttp3.WebSocketListener;
 
 public class MainActivity extends Activity {
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
-    private EditText urlInput;
+    private EditText urlInput, roomInput, passwordInput;
     private TextView status;
+    private OkHttpClient http;
+    private WebSocket socket;
+    private String role = "";
+    private String roomName = "", roomPassword = "";
+    private final String tempUser = UUID.randomUUID().toString();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private boolean applyingRemote = false;
+
+    private final Runnable roomHeartbeat = new Runnable() {
+        @Override public void run() {
+            if ("master".equals(role)) sendRoomState();
+            handler.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(16, 16, 16, 16);
+        root.setPadding(12, 10, 12, 10);
 
         TextView title = new TextView(this);
         title.setText("VideoTogether Android");
-        title.setTextSize(23);
+        title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         root.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         urlInput = new EditText(this);
         urlInput.setSingleLine(true);
-        urlInput.setHint("粘贴 MP4 / HLS(m3u8) 视频直链");
+        urlInput.setHint("视频直链：MP4 / m3u8");
         root.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
 
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
         root.addView(play, new LinearLayout.LayoutParams(-1, -2));
 
+        roomInput = new EditText(this);
+        roomInput.setSingleLine(true);
+        roomInput.setHint("房间名称");
+        root.addView(roomInput, new LinearLayout.LayoutParams(-1, -2));
+
+        passwordInput = new EditText(this);
+        passwordInput.setSingleLine(true);
+        passwordInput.setHint("房间密码（可留空）");
+        root.addView(passwordInput, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout roomButtons = new LinearLayout(this);
+        roomButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button create = new Button(this);
+        create.setText("创建房间");
+        Button join = new Button(this);
+        join.setText("加入房间");
+        Button exit = new Button(this);
+        exit.setText("退出");
+        roomButtons.addView(create, new LinearLayout.LayoutParams(0, -2, 1));
+        roomButtons.addView(join, new LinearLayout.LayoutParams(0, -2, 1));
+        roomButtons.addView(exit, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
+
         playerView = new PlayerView(this);
-        root.addView(playerView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
-        status.setText("预缓存已启用：播放时自动缓存后续数据，最多占用 512 MB；旧缓存会自动清理。");
-        status.setTextSize(14);
+        status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
+        status.setTextSize(13);
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
-
         setContentView(root);
-        play.setOnClickListener(v -> startVideo());
+
         initializePlayer();
+        http = new OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build();
+
+        play.setOnClickListener(v -> startVideo());
+        create.setOnClickListener(v -> createRoom());
+        join.setOnClickListener(v -> joinRoom());
+        exit.setOnClickListener(v -> exitRoom());
     }
 
     private void initializePlayer() {
@@ -73,32 +128,22 @@ public class MainActivity extends Activity {
         videoCache = new SimpleCache(cacheDir,
                 new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
                 new StandaloneDatabaseProvider(this));
-
         DataSource.Factory upstream = new DefaultDataSource.Factory(this);
         CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                 .setCache(videoCache)
                 .setUpstreamDataSourceFactory(upstream)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
-
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15000, 60000, 1500, 3000)
-                .build();
-
+                .setBufferDurationsMs(15000, 60000, 1500, 3000).build();
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
-                .setLoadControl(loadControl)
-                .build();
+                .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
         player.addListener(new Player.Listener() {
-            @Override
-            public void onPlaybackStateChanged(int playbackState) {
-                if (playbackState == Player.STATE_BUFFERING) {
-                    status.setText("正在缓冲并预缓存后续视频数据…");
-                } else if (playbackState == Player.STATE_READY) {
-                    status.setText("播放就绪：后续数据会自动预缓存（缓存上限 512 MB）。");
-                } else if (playbackState == Player.STATE_ENDED) {
-                    status.setText("播放结束。缓存保留在应用临时缓存中，系统可能回收。");
-                }
+            @Override public void onPlaybackStateChanged(int state) {
+                if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
+                else if (state == Player.STATE_READY) status.setText("播放就绪；自动预缓存已启用（上限 512 MB）。");
+                else if (state == Player.STATE_ENDED) status.setText("播放结束。");
             }
         });
     }
@@ -106,30 +151,163 @@ public class MainActivity extends Activity {
     private void startVideo() {
         String url = urlInput.getText().toString().trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-            status.setText("请输入有效的 http 或 https 视频直链（MP4 或 m3u8）。");
+            status.setText("请输入有效的 http/https MP4 或 m3u8 视频直链。");
             return;
         }
         player.setMediaItem(MediaItem.fromUri(url));
         player.prepare();
         player.play();
+        if ("master".equals(role)) sendRoomState();
     }
 
-    @Override
-    protected void onStop() {
+    private void createRoom() {
+        String name = roomInput.getText().toString().trim();
+        if (name.isEmpty()) { status.setText("请先填写房间名称。"); return; }
+        roomName = name;
+        roomPassword = passwordInput.getText().toString();
+        role = "master";
+        connectSocket();
+        status.setText("正在创建房间并连接 VideoTogether 服务…");
+    }
+
+    private void joinRoom() {
+        String name = roomInput.getText().toString().trim();
+        if (name.isEmpty()) { status.setText("请先填写房间名称。"); return; }
+        roomName = name;
+        roomPassword = passwordInput.getText().toString();
+        role = "member";
+        connectSocket();
+        status.setText("正在加入房间…");
+    }
+
+    private void connectSocket() {
+        if (socket != null) socket.close(1000, "reconnect");
+        Request request = new Request.Builder()
+                .url("wss://vt.panghair.com:5000/ws?language=zh-cn").build();
+        socket = http.newWebSocket(request, new WebSocketListener() {
+            @Override public void onOpen(WebSocket webSocket, Response response) {
+                runOnUiThread(() -> {
+                    if ("member".equals(role)) {
+                        try {
+                            JSONObject data = new JSONObject();
+                            data.put("name", roomName);
+                            data.put("password", roomPassword);
+                            sendMessage(" /room/join".trim(), data);
+                        } catch (Exception ignored) { }
+                    } else {
+                        sendRoomState();
+                    }
+                    handler.removeCallbacks(roomHeartbeat);
+                    handler.postDelayed(roomHeartbeat, 2000);
+                    status.setText("已连接 VideoTogether 房间服务。");
+                });
+            }
+            @Override public void onMessage(WebSocket webSocket, String message) {
+                String[] lines = message.split("\\n");
+                for (String line : lines) handleRoomMessage(line);
+            }
+            @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
+                runOnUiThread(() -> status.setText("房间连接失败：" + t.getMessage()));
+            }
+            @Override public void onClosed(WebSocket webSocket, int code, String reason) {
+                runOnUiThread(() -> status.setText("房间连接已关闭。"));
+            }
+        });
+    }
+
+    private void sendMessage(String method, JSONObject data) {
+        try {
+            JSONObject msg = new JSONObject();
+            msg.put("method", method);
+            msg.put("data", data);
+            if (socket != null) socket.send(msg.toString());
+        } catch (Exception e) {
+            status.setText("发送房间消息失败：" + e.getMessage());
+        }
+    }
+
+    private void sendRoomState() {
+        if (socket == null || !"master".equals(role) || player == null) return;
+        try {
+            JSONObject data = new JSONObject();
+            String url = urlInput.getText().toString().trim();
+            data.put("tempUser", tempUser);
+            data.put("password", roomPassword);
+            data.put("name", roomName);
+            data.put("playbackRate", player.getPlaybackParameters().speed);
+            data.put("currentTime", Math.max(0, player.getCurrentPosition()) / 1000.0);
+            data.put("paused", !player.isPlaying());
+            data.put("url", url);
+            data.put("lastUpdateClientTime", System.currentTimeMillis() / 1000.0);
+            data.put("duration", player.getDuration() > 0 ? player.getDuration() / 1000.0 : 0);
+            data.put("protected", !roomPassword.isEmpty());
+            data.put("videoTitle", "VideoTogether Android");
+            data.put("sendLocalTimestamp", System.currentTimeMillis() / 1000.0);
+            data.put("m3u8Url", "");
+            sendMessage("/room/update", data);
+        } catch (Exception e) {
+            status.setText("同步房间状态失败：" + e.getMessage());
+        }
+    }
+
+    private void handleRoomMessage(String raw) {
+        try {
+            JSONObject msg = new JSONObject(raw);
+            String method = msg.optString("method", "");
+            if (!"/room/update".equals(method) && !"/room/join".equals(method)) {
+                if (msg.has("errorMessage")) runOnUiThread(() -> status.setText("房间错误：" + msg.optString("errorMessage")));
+                return;
+            }
+            JSONObject data = msg.optJSONObject("data");
+            if (data == null) return;
+            runOnUiThread(() -> {
+                if ("member".equals(role)) applyRemoteState(data);
+                else status.setText("房间已建立：" + roomName + "（房主）");
+            });
+        } catch (Exception ignored) { }
+    }
+
+    private void applyRemoteState(JSONObject data) {
+        String remoteUrl = data.optString("url", "");
+        if (remoteUrl.isEmpty()) return;
+        String currentUrl = urlInput.getText().toString().trim();
+        if (!remoteUrl.equals(currentUrl)) {
+            urlInput.setText(remoteUrl);
+            player.setMediaItem(MediaItem.fromUri(remoteUrl));
+            player.prepare();
+        }
+        long target = (long) (data.optDouble("currentTime", 0) * 1000);
+        if (Math.abs(player.getCurrentPosition() - target) > 1800) player.seekTo(Math.max(0, target));
+        float speed = (float) data.optDouble("playbackRate", 1.0);
+        if (speed >= 0.25f && speed <= 4.0f) player.setPlaybackSpeed(speed);
+        boolean paused = data.optBoolean("paused", true);
+        if (paused) player.pause(); else player.play();
+        status.setText("已同步房间：" + roomName + "（成员）");
+    }
+
+    private void exitRoom() {
+        role = "";
+        roomName = "";
+        roomPassword = "";
+        handler.removeCallbacks(roomHeartbeat);
+        if (socket != null) {
+            socket.close(1000, "leave room");
+            socket = null;
+        }
+        status.setText("已退出房间。");
+    }
+
+    @Override protected void onStop() {
         super.onStop();
         if (player != null) player.pause();
     }
 
-    @Override
-    protected void onDestroy() {
-        if (player != null) {
-            player.release();
-            player = null;
-        }
-        if (videoCache != null) {
-            videoCache.release();
-            videoCache = null;
-        }
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(roomHeartbeat);
+        if (socket != null) socket.close(1000, "activity destroyed");
+        if (player != null) { player.release(); player = null; }
+        if (videoCache != null) { videoCache.release(); videoCache = null; }
+        if (http != null) http.dispatcher().executorService().shutdown();
         super.onDestroy();
     }
 }
