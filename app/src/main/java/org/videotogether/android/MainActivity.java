@@ -224,6 +224,7 @@ public class MainActivity extends Activity {
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
         fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
+        fullscreenEnterButton.setOnClickListener(v -> enterFullscreen());
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
