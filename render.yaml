@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: videotogether-hls-relay
+    runtime: docker
+    plan: free
+    dockerfilePath: ./relay-server/Dockerfile
+    dockerContext: ./relay-server
+    healthCheckPath: /healthz
+    envVars:
+      - key: RELAY_TOKEN
+        generateValue: true
+      - key: RELAY_ALLOWED_HOSTS
+        sync: false
+      - key: RELAY_PUBLIC_URL
+        sync: false
