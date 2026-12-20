@@ -587,7 +587,7 @@ public class MainActivity extends Activity {
     // not become a false clock offset. This is refreshed after each reconnect.
     private void syncServerClock() {
         if (http == null) return;
-        final long requestStart = System.currentTimeMillis();
+        final long requestStart = android.os.SystemClock.elapsedRealtime();
         Request request = new Request.Builder()
                 .url("https://vt.panghair.com:5000/timestamp")
                 .header("User-Agent", "VideoTogether-Android/1.0")
@@ -602,8 +602,11 @@ public class MainActivity extends Activity {
                     if (!res.isSuccessful() || res.body() == null) return;
                     JSONObject body = new JSONObject(res.body().string());
                     double serverTimestamp = body.optDouble("timestamp", 0);
-                    long requestEnd = System.currentTimeMillis();
+                    long requestEnd = android.os.SystemClock.elapsedRealtime();
                     if (serverTimestamp <= 0 || requestEnd < requestStart) return;
+                    // Use monotonic elapsed time on both ends of the estimate.
+                    // A manual device clock correction after calibration must
+                    // not shift the estimated server time.
                     double midpoint = (requestStart + (requestEnd - requestStart) / 2.0) / 1000.0;
                     double offset = serverTimestamp - midpoint;
                     if (Math.abs(offset) <= 86400) {
@@ -639,10 +642,8 @@ public class MainActivity extends Activity {
             enterFullscreen();
         }
         boolean paused = data.optBoolean("paused", true);
-        // Do not compare the server timestamp with the device wall clock:
-        // Android devices may have an incorrect clock or timezone adjustment.
-        // Until a proper server-clock offset/RTT estimate is negotiated, use
-        // the authoritative room position without a potentially large skew.
+        // The server clock offset is calibrated on WebSocket connection using
+        // the official /timestamp endpoint and monotonic device elapsed time.
         double roomPosition = Math.max(0, data.optDouble("currentTime", 0));
         // Room.currentTime is sampled on the host, while lastUpdateServerTime
         // is stamped by the server when it accepts the update. Advance the
@@ -650,7 +651,8 @@ public class MainActivity extends Activity {
         // trail the host. Bound the correction to reject stale/outlier packets.
         double updateServerTime = data.optDouble("lastUpdateServerTime", 0);
         if (!paused && serverClockSynced && updateServerTime > 0) {
-            double estimatedServerNow = System.currentTimeMillis() / 1000.0 + serverClockOffsetSeconds;
+            double estimatedServerNow = android.os.SystemClock.elapsedRealtime() / 1000.0
+                    + serverClockOffsetSeconds;
             double ageSeconds = Math.max(0, Math.min(10, estimatedServerNow - updateServerTime));
             roomPosition += ageSeconds * Math.max(0.25, Math.min(4.0,
                     data.optDouble("playbackRate", 1.0)));
