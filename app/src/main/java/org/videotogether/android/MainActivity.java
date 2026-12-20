@@ -420,7 +420,7 @@ public class MainActivity extends Activity {
         @Override public int read(byte[] buffer, int offset, int length) throws IOException {
             if (playlistStream != null) {
                 int count = playlistStream.read(buffer, offset, length);
-                return count == -1 ? androidx.media3.common.C.LENGTH_END_OF_INPUT : count;
+                return count == -1 ? -1 : count;
             }
             return upstream.read(buffer, offset, length);
         }
