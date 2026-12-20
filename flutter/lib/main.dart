@@ -50,7 +50,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final player = _player ??= await YlPlayerController.create(
         options: const YlPlayerOptions(
           decoderPolicy: YlDecoderPolicy.hardwarePreferred,
-          audioPolicy: YlAudioPolicy.pluginManaged,
+          audioPolicy: YlAudioPolicy.pluginManagedMediaPlayback,
         ),
       );
       final source = YlNetworkSource(uri);
