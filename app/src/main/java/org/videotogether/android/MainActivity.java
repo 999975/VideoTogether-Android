@@ -89,6 +89,9 @@ public class MainActivity extends Activity {
     private volatile double serverClockAnchorServerSeconds = 0;
     private volatile long serverClockAnchorElapsedMs = 0;
     private volatile boolean serverClockSynced = false;
+    // Latest host update timestamp and monotonic send time for the server's four-timestamp reply.
+    private volatile double lastRoomUpdateSendLocalTimestamp = 0;
+    private volatile long lastRoomUpdateSendElapsedMs = 0;
 
     private final Runnable roomHeartbeat = new Runnable() {
         @Override public void run() {
@@ -525,7 +528,10 @@ public class MainActivity extends Activity {
             data.put("duration", player.getDuration() > 0 ? player.getDuration() / 1000.0 : 0);
             data.put("protected", !roomPassword.isEmpty());
             data.put("videoTitle", "VideoTogether Android");
-            data.put("sendLocalTimestamp", System.currentTimeMillis() / 1000.0);
+            double sendLocalTimestamp = System.currentTimeMillis() / 1000.0;
+            lastRoomUpdateSendLocalTimestamp = sendLocalTimestamp;
+            lastRoomUpdateSendElapsedMs = android.os.SystemClock.elapsedRealtime();
+            data.put("sendLocalTimestamp", sendLocalTimestamp);
             data.put("m3u8Url", isM3u8Url(url) ? url : "");
             sendMessage("/room/update", data);
         } catch (Exception e) {
@@ -533,11 +539,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void handleRoomClockReply(JSONObject data) {
+        // The official server echoes T1 and supplies server receive/send times (T2/T3).
+        double t1 = data.optDouble("sendLocalTimestamp", 0);
+        double t2 = data.optDouble("receiveServerTimestamp", 0);
+        double t3 = data.optDouble("sendServerTimestamp", 0);
+        long sentElapsed = lastRoomUpdateSendElapsedMs;
+        long receivedElapsed = android.os.SystemClock.elapsedRealtime();
+        if (t1 <= 0 || t2 <= 0 || t3 <= 0 || sentElapsed <= 0
+                || Math.abs(t1 - lastRoomUpdateSendLocalTimestamp) > 0.001) return;
+        long rttMs = receivedElapsed - sentElapsed;
+        if (rttMs < 0 || rttMs > 10000 || t3 < t2) return;
+        // Estimate client receive wall time from T1 + monotonic RTT, so a wall-clock
+        // adjustment during the request cannot corrupt the four-timestamp calculation.
+        double t4 = t1 + rttMs / 1000.0;
+        double offset = ((t2 - t1) + (t3 - t4)) / 2.0;
+        double serverNowAtReceive = t4 + offset;
+        if (!Double.isFinite(serverNowAtReceive) || serverNowAtReceive <= 0) return;
+        serverClockAnchorServerSeconds = serverNowAtReceive;
+        serverClockAnchorElapsedMs = receivedElapsed;
+        serverClockSynced = true;
+    }
+
     private void handleRoomMessage(String raw) {
         try {
             JSONObject msg = new JSONObject(raw);
             String method = msg.optString("method", "");
             JSONObject relayData = msg.optJSONObject("data");
+            if ("replay_timestamp".equals(method) && relayData != null) {
+                handleRoomClockReply(relayData);
+                return;
+            }
             if ("m3u8_req".equals(method) && relayData != null) {
                 if ("master".equals(role)) fetchAndReplyM3u8(relayData.optString("m3u8Url", ""));
                 return;
