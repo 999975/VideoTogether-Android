@@ -483,7 +483,7 @@ public class MainActivity extends Activity {
             data.put("name", roomName);
             data.put("playbackRate", player.getPlaybackParameters().speed);
             data.put("currentTime", Math.max(0, player.getCurrentPosition()) / 1000.0);
-            data.put("paused", !player.isPlaying());
+            data.put("paused", !player.getPlayWhenReady());
             data.put("url", url);
             data.put("lastUpdateClientTime", System.currentTimeMillis() / 1000.0);
             data.put("duration", player.getDuration() > 0 ? player.getDuration() / 1000.0 : 0);
