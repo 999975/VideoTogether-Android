@@ -85,7 +85,7 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
-    // Estimated server-minus-device wall-clock offset, calibrated via /timestamp.
+    // Estimated server-minus-device monotonic-clock offset, calibrated via /timestamp.
     private volatile double serverClockOffsetSeconds = 0;
     private volatile boolean serverClockSynced = false;
 
