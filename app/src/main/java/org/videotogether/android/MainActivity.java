@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status;
+    private TextView status, roomInfo;
     private OkHttpClient http;
     private volatile WebSocket socket;
     private volatile String role = "";
@@ -190,6 +190,12 @@ public class MainActivity extends Activity {
         roomButtons.addView(exit, new LinearLayout.LayoutParams(0, -2, 1));
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
+        roomInfo = new TextView(this);
+        roomInfo.setTextSize(14);
+        roomInfo.setPadding(0, dp(6), 0, dp(6));
+        roomInfo.setText("房间：未加入");
+        controls.addView(roomInfo, new LinearLayout.LayoutParams(-1, -2));
+
         playerView = new PlayerView(this);
 
         status = new TextView(this);
@@ -198,6 +204,7 @@ public class MainActivity extends Activity {
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root);
         applyResponsiveLayout();
+        loadRoomCredentials();
 
         loadRelaySettings();
         initializePlayer();
@@ -467,7 +474,9 @@ public class MainActivity extends Activity {
         if (name.isEmpty()) { status.setText("请先填写房间名称。"); return; }
         roomName = name;
         roomPassword = passwordInput.getText().toString();
+        saveRoomCredentials();
         role = "master";
+        updateRoomInfo(-1);
         connectSocket();
         status.setText("正在创建房间并连接 VideoTogether 服务…");
     }
@@ -477,7 +486,9 @@ public class MainActivity extends Activity {
         if (name.isEmpty()) { status.setText("请先填写房间名称。"); return; }
         roomName = name;
         roomPassword = passwordInput.getText().toString();
+        saveRoomCredentials();
         role = "member";
+        updateRoomInfo(-1);
         connectSocket();
         status.setText("正在加入房间…");
     }
@@ -707,6 +718,8 @@ public class MainActivity extends Activity {
             if (roomData == null) roomData = data;
             final JSONObject stateData = roomData;
             runOnUiThread(() -> {
+                int count = stateData.optInt("memberCount", -1);
+                updateRoomInfo(count);
                 if ("member".equals(role)) {
                     memberRoomUrl = stateData.optString("url", memberRoomUrl);
                     applyRemoteState(stateData);
@@ -1117,6 +1130,59 @@ public class MainActivity extends Activity {
             socket = null;
         }
         status.setText("已退出房间。");
+        updateRoomInfo(-1);
+    }
+
+    private void updateRoomInfo(int memberCount) {
+        if (roomInfo == null) return;
+        String roleLabel = "master".equals(role) ? "房主" : ("member".equals(role) ? "成员" : "未加入");
+        String text = "房间：" + (roomName.isEmpty() ? "未加入" : roomName)
+                + "  ·  " + roleLabel;
+        if (memberCount >= 0) text += "  ·  在线 " + memberCount + " 人";
+        roomInfo.setText(text);
+    }
+
+    // Keep the last-used room and password locally. The password is encrypted
+    // with Android Keystore AES-GCM rather than stored as readable text.
+    private void saveRoomCredentials() {
+        try {
+            JSONObject values = new JSONObject();
+            values.put("name", roomName);
+            values.put("password", roomPassword);
+            byte[] iv = new byte[12];
+            new java.security.SecureRandom().nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+            byte[] encrypted = cipher.doFinal(values.toString().getBytes(StandardCharsets.UTF_8));
+            byte[] all = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, all, 0, iv.length);
+            System.arraycopy(encrypted, 0, all, iv.length, encrypted.length);
+            String stored = Base64.encodeToString(all, Base64.NO_WRAP);
+            getSharedPreferences("room_secure", MODE_PRIVATE).edit()
+                    .putString("credentials", stored).apply();
+        } catch (Exception e) {
+            status.setText("房间信息保存失败：" + e.getMessage());
+        }
+    }
+
+    private void loadRoomCredentials() {
+        try {
+            String stored = getSharedPreferences("room_secure", MODE_PRIVATE)
+                    .getString("credentials", "");
+            if (stored.isEmpty()) return;
+            byte[] all = Base64.decode(stored, Base64.NO_WRAP);
+            if (all.length <= 12) return;
+            byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
+            byte[] encrypted = java.util.Arrays.copyOfRange(all, 12, all.length);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+            JSONObject values = new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
+            roomInput.setText(values.optString("name", ""));
+            passwordInput.setText(values.optString("password", ""));
+        } catch (Exception e) {
+            // A reset Keystore key or corrupted preference should not block startup.
+            getSharedPreferences("room_secure", MODE_PRIVATE).edit().remove("credentials").apply();
+        }
     }
 
     @Override protected void onStop() {
