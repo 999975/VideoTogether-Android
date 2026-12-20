@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:yl_player/yl_player.dart';
 
+import 'room_client.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -38,6 +40,11 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   final TextEditingController _url = TextEditingController();
+  final TextEditingController _roomName = TextEditingController();
+  final TextEditingController _roomPassword = TextEditingController();
+  final VideoTogetherRoomClient _roomClient = VideoTogetherRoomClient();
+  VideoTogetherRoomState? _roomState;
+  StreamSubscription<VideoTogetherRoomState>? _roomSubscription;
   late final Future<YlPlayerController> _playerFuture;
   YlPlaybackSession? _session;
   bool _busy = false;
@@ -48,6 +55,13 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void initState() {
     super.initState();
+    _roomSubscription = _roomClient.states.listen((state) {
+      if (mounted) setState(() => _roomState = state);
+    });
+    VideoTogetherRoomClient.loadLastRoom().then((saved) {
+      if (!mounted) return;
+      if (_roomName.text.isEmpty) _roomName.text = saved['name'] ?? '';
+    });
     _playerFuture = YlPlayerController.create(
       options: const YlPlayerOptions(
         audioPolicy: YlAudioPolicy.pluginManagedMediaPlayback,
@@ -59,6 +73,10 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _generation++;
     _url.dispose();
+    _roomName.dispose();
+    _roomPassword.dispose();
+    unawaited(_roomSubscription?.cancel());
+    unawaited(_roomClient.dispose());
     unawaited(_disposePlayer());
     super.dispose();
   }
@@ -83,6 +101,24 @@ class _PlayerPageState extends State<PlayerPage> {
   String _errorText(Object error) {
     if (error is YlPlayerException) return error.failure.message;
     return error.toString();
+  }
+
+  Future<void> _connectRoom(VideoTogetherRoomRole role) async {
+    final name = _roomName.text.trim();
+    if (name.isEmpty) {
+      _setStatus('请先填写房间名称');
+      return;
+    }
+    await _roomClient.connect(
+      roomName: name,
+      password: _roomPassword.text,
+      role: role,
+    );
+  }
+
+  Future<void> _leaveRoom() async {
+    await _roomClient.leave();
+    if (mounted) setState(() => _roomState = null);
   }
 
   Future<void> _load(YlPlayerController player) async {
@@ -216,6 +252,98 @@ class _PlayerPageState extends State<PlayerPage> {
                         const Text('Flutter · yl_player',
                             style: TextStyle(color: Colors.white54)),
                       ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF182235),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.groups, color: Color(0xFF60A5FA)),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text('一起观看', style: TextStyle(fontWeight: FontWeight.bold)),
+                              ),
+                              if (_roomState != null)
+                                Text(
+                                  '${_roomState!.memberCount} 人在线',
+                                  style: const TextStyle(color: Color(0xFF93C5FD), fontWeight: FontWeight.w600),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _roomName,
+                            decoration: const InputDecoration(
+                              hintText: '房间名称（会记住上次使用的房间）',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _roomPassword,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                              hintText: '房间密码（可选，不会保存密码）',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: FilledButton(
+                                  onPressed: _roomState == null
+                                      ? () => _connectRoom(VideoTogetherRoomRole.host)
+                                      : null,
+                                  child: const Text('创建房间'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: _roomState == null
+                                      ? () => _connectRoom(VideoTogetherRoomRole.member)
+                                      : null,
+                                  child: const Text('加入房间'),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton(
+                                tooltip: '退出房间',
+                                onPressed: _roomState == null ? null : _leaveRoom,
+                                icon: const Icon(Icons.logout),
+                              ),
+                            ],
+                          ),
+                          if (_roomState != null)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${_roomState!.status} · ${_roomState!.role == VideoTogetherRoomRole.host ? '房主' : '成员'}',
+                                style: const TextStyle(color: Colors.white60, fontSize: 12),
+                              ),
+                            ),
+                          if (_roomState?.error != null)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _roomState!.error!,
+                                style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   Expanded(
