@@ -782,7 +782,9 @@ public class MainActivity extends Activity {
 
         @Override public long open(DataSpec dataSpec) throws IOException {
             String url = dataSpec.uri.toString();
+            final int requestGeneration = socketGeneration;
             if ("member".equals(role) && isM3u8Url(url)) {
+                if (leavingRoom) throw new IOException("房间已退出，取消 HLS 播放列表请求");
                 String content = getFreshM3u8Content(url);
                 if (content == null || content.isEmpty()) {
                     CountDownLatch latch = new CountDownLatch(1);
@@ -798,6 +800,9 @@ public class MainActivity extends Activity {
                         throw new IOException("等待 HLS 播放列表被中断", e);
                     } finally {
                         pendingPlaylistRequests.remove(url, waitFor);
+                    }
+                    if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
+                        throw new IOException("房间已切换，取消旧的 HLS 播放列表请求");
                     }
                     content = getFreshM3u8Content(url);
                 }
@@ -1035,6 +1040,9 @@ public class MainActivity extends Activity {
         m3u8ContentCache.clear();
         m3u8FetchedAt.clear();
         realUrlCache.clear();
+        // Wake any player threads waiting for a host playlist immediately.
+        // Clearing the map alone would leave those requests blocked for 12 seconds.
+        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
         pendingPlaylistRequests.clear();
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
