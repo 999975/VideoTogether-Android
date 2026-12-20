@@ -379,7 +379,7 @@ public class MainActivity extends Activity {
     // still come from the original URLs; this is not a media-byte proxy.
     private final class RoomRelayDataSource implements DataSource {
         private final DataSource upstream;
-        private ByteArrayInputStream playlistStream;
+        private java.io.InputStream playlistStream;
         private android.net.Uri openedUri;
         private long playlistBytesRemaining = -1;
 
