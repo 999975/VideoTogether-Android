@@ -32,6 +32,7 @@ func main() {
 	}
 	if len(hosts) == 0 { panic("RELAY_ALLOWED_HOSTS must list permitted source domains") }
 	public := strings.TrimRight(os.Getenv("RELAY_PUBLIC_URL"), "/")
+	if public == "" { public = strings.TrimRight(os.Getenv("RENDER_EXTERNAL_URL"), "/") }
 	publicURL, err := url.Parse(public)
 	if err != nil || publicURL.Scheme != "https" || publicURL.Host == "" || publicURL.User != nil || (publicURL.Path != "" && publicURL.Path != "/") || publicURL.RawQuery != "" || publicURL.Fragment != "" {
 		panic("RELAY_PUBLIC_URL must be an HTTPS origin, for example https://relay.example.com")
@@ -49,7 +50,11 @@ func main() {
 	}}
 	http.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	http.HandleFunc("/proxy", r.handle)
-	addr := os.Getenv("ADDR"); if addr == "" { addr = ":8080" }
+	addr := os.Getenv("ADDR")
+	if addr == "" { addr = os.Getenv("PORT") }
+	if addr == "" { addr = "8080" }
+	if !strings.HasPrefix(addr, ":") && !strings.Contains(addr, ":") { addr = ":" + addr }
+	if strings.HasPrefix(addr, ":") { /* already a host-port address */ } else if strings.HasPrefix(addr, "0.0.0.0:") { /* explicit bind address */ }
 	s := &http.Server{Addr: addr, ReadHeaderTimeout: 10*time.Second}
 	fmt.Println("HLS relay listening on", addr)
 	panic(s.ListenAndServe())
