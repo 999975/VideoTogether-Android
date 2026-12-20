@@ -488,7 +488,13 @@ public class MainActivity extends Activity {
         if (socket == null || !"master".equals(role) || player == null) return;
         try {
             JSONObject data = new JSONObject();
-            String url = urlInput.getText().toString().trim();
+            // Sync the media item actually loaded by ExoPlayer, not an
+            // editable URL field that may contain an unplayed next video.
+            String url = "";
+            if (player.getCurrentMediaItem() != null
+                    && player.getCurrentMediaItem().localConfiguration != null) {
+                url = player.getCurrentMediaItem().localConfiguration.uri.toString();
+            }
             data.put("tempUser", tempUser);
             data.put("password", roomPassword);
             data.put("name", roomName);
