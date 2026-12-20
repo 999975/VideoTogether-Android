@@ -199,8 +199,7 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        playerView.setOnClickListener(v -> { if (fullscreen) exitFullscreen(); });
-        create.setOnClickListener(v -> createRoom());
+        // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
     }
@@ -426,6 +425,11 @@ public class MainActivity extends Activity {
     }
 
     private void connectSocket() {
+        // A user-initiated create/join starts a new room session. Clear relay
+        // state here, not in connectSocketInternal(), which is also used by
+        // automatic reconnects and must preserve the current room playback.
+        clearRoomRelayState();
+        memberRoomUrl = "";
         leavingRoom = false;
         reconnectAttempts = 0;
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
@@ -1028,6 +1032,16 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private void clearRoomRelayState() {
+        lastRequestedM3u8Url = "";
+        m3u8ContentCache.clear();
+        m3u8FetchedAt.clear();
+        realUrlCache.clear();
+        // Wake any player threads waiting for a host playlist immediately.
+        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
+        pendingPlaylistRequests.clear();
+    }
+
     private void exitRoom() {
         leavingRoom = true;
         socketGeneration++;
@@ -1036,14 +1050,7 @@ public class MainActivity extends Activity {
         role = "";
         roomName = "";
         roomPassword = "";
-        lastRequestedM3u8Url = "";
-        m3u8ContentCache.clear();
-        m3u8FetchedAt.clear();
-        realUrlCache.clear();
-        // Wake any player threads waiting for a host playlist immediately.
-        // Clearing the map alone would leave those requests blocked for 12 seconds.
-        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
-        pendingPlaylistRequests.clear();
+        clearRoomRelayState();
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         memberRoomUrl = "";
