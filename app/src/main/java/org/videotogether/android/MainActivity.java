@@ -1,6 +1,7 @@
 package org.videotogether.android;
 
 import android.app.Activity;
+import io.flutter.embedding.android.FlutterActivity;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
@@ -153,6 +154,10 @@ public class MainActivity extends Activity {
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
+
+        Button tvPlayer = new Button(this);
+        tvPlayer.setText("打开影视仓播放器（测试版）");
+        controls.addView(tvPlayer, new LinearLayout.LayoutParams(-1, -2));
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
         retryButton.setVisibility(View.GONE);
@@ -210,6 +215,7 @@ public class MainActivity extends Activity {
 
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
+        tvPlayer.setOnClickListener(v -> startActivity(FlutterActivity.createDefaultIntent(this)));
         retryButton.setOnClickListener(v -> startVideo());
         fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
