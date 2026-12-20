@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private SimpleCache videoCache;
     private PlayerView playerView;
     private FrameLayout videoContainer;
-    private LinearLayout fullscreenToolbar;
+    private HorizontalScrollView fullscreenToolbar;
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
     private boolean fullscreen = false;
@@ -301,10 +301,14 @@ public class MainActivity extends Activity {
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setUseArtwork(true);
         videoContainer.addView(playerView, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
-        fullscreenToolbar = createDisplayControls(true);
-        fullscreenToolbar.setBackground(roundedBackground(0xD91A2638, Color.rgb(65, 83, 110)));
+        fullscreenToolbar = new HorizontalScrollView(this);
+        fullscreenToolbar.setHorizontalScrollBarEnabled(false);
+        fullscreenToolbar.setFillViewport(false);
+        fullscreenToolbar.setBackground(roundedBackground(0xE6121D2B, Color.rgb(69, 183, 255)));
+        fullscreenToolbar.addView(createDisplayControls(true),
+                new HorizontalScrollView.LayoutParams(-2, -1));
         fullscreenToolbar.setVisibility(View.GONE);
-        FrameLayout.LayoutParams toolbarParams = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+        FrameLayout.LayoutParams toolbarParams = new FrameLayout.LayoutParams(-1, dp(56), Gravity.TOP);
         toolbarParams.setMargins(dp(8), dp(8), dp(8), 0);
         videoContainer.addView(fullscreenToolbar, toolbarParams);
         LinearLayout.LayoutParams playerParams = new LinearLayout.LayoutParams(-1, 0, 1f);
@@ -388,34 +392,51 @@ public class MainActivity extends Activity {
 
     private LinearLayout createDisplayControls(boolean compact) {
         LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setOrientation(compact ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         int gap = compact ? dp(2) : dp(3);
+
+        if (compact) {
+            addDisplayButton(panel, "原始", () -> setAspectPreset(0), true);
+            addDisplayButton(panel, "16:9", () -> setAspectPreset(1), true);
+            addDisplayButton(panel, "4:3", () -> setAspectPreset(2), true);
+            addDisplayButton(panel, "适应", () -> setScaleMode(0), true);
+            addDisplayButton(panel, "铺满", () -> setScaleMode(1), true);
+            addDisplayButton(panel, "拉伸", () -> setScaleMode(2), true);
+            addDisplayButton(panel, "缩小", () -> changeZoom(-0.1f, 0, 0), true);
+            addDisplayButton(panel, "放大", () -> changeZoom(0.1f, 0, 0), true);
+            addDisplayButton(panel, "←", () -> changeZoom(0, -dp(24), 0), true);
+            addDisplayButton(panel, "→", () -> changeZoom(0, dp(24), 0), true);
+            addDisplayButton(panel, "↑", () -> changeZoom(0, 0, -dp(24)), true);
+            addDisplayButton(panel, "↓", () -> changeZoom(0, 0, dp(24)), true);
+            addDisplayButton(panel, "重置", () -> resetDisplay(), true);
+            return panel;
+        }
 
         LinearLayout ratios = new LinearLayout(this);
         ratios.setOrientation(LinearLayout.HORIZONTAL);
-        addDisplayButton(ratios, "原始", () -> setAspectPreset(0), compact);
-        addDisplayButton(ratios, "16:9", () -> setAspectPreset(1), compact);
-        addDisplayButton(ratios, "4:3", () -> setAspectPreset(2), compact);
+        addDisplayButton(ratios, "原始比例", () -> setAspectPreset(0), false);
+        addDisplayButton(ratios, "16:9", () -> setAspectPreset(1), false);
+        addDisplayButton(ratios, "4:3", () -> setAspectPreset(2), false);
         panel.addView(ratios, new LinearLayout.LayoutParams(-1, -2));
 
         LinearLayout modes = new LinearLayout(this);
         modes.setOrientation(LinearLayout.HORIZONTAL);
-        addDisplayButton(modes, "适应", () -> setScaleMode(0), compact);
-        addDisplayButton(modes, "铺满", () -> setScaleMode(1), compact);
-        addDisplayButton(modes, "拉伸", () -> setScaleMode(2), compact);
+        addDisplayButton(modes, "适应屏幕", () -> setScaleMode(0), false);
+        addDisplayButton(modes, "铺满屏幕", () -> setScaleMode(1), false);
+        addDisplayButton(modes, "拉伸画面", () -> setScaleMode(2), false);
         LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(-1, -2);
         modeParams.topMargin = gap;
         panel.addView(modes, modeParams);
 
         LinearLayout adjust = new LinearLayout(this);
         adjust.setOrientation(LinearLayout.HORIZONTAL);
-        addDisplayButton(adjust, "−", () -> changeZoom(-0.1f, 0, 0), compact);
-        addDisplayButton(adjust, "+", () -> changeZoom(0.1f, 0, 0), compact);
-        addDisplayButton(adjust, "←", () -> changeZoom(0, -dp(24), 0), compact);
-        addDisplayButton(adjust, "→", () -> changeZoom(0, dp(24), 0), compact);
-        addDisplayButton(adjust, "↑", () -> changeZoom(0, 0, -dp(24)), compact);
-        addDisplayButton(adjust, "↓", () -> changeZoom(0, 0, dp(24)), compact);
-        addDisplayButton(adjust, "重置", () -> resetDisplay(), compact);
+        addDisplayButton(adjust, "缩小", () -> changeZoom(-0.1f, 0, 0), false);
+        addDisplayButton(adjust, "放大", () -> changeZoom(0.1f, 0, 0), false);
+        addDisplayButton(adjust, "左移", () -> changeZoom(0, -dp(24), 0), false);
+        addDisplayButton(adjust, "右移", () -> changeZoom(0, dp(24), 0), false);
+        addDisplayButton(adjust, "上移", () -> changeZoom(0, 0, -dp(24)), false);
+        addDisplayButton(adjust, "下移", () -> changeZoom(0, 0, dp(24)), false);
+        addDisplayButton(adjust, "重置", () -> resetDisplay(), false);
         LinearLayout.LayoutParams adjustParams = new LinearLayout.LayoutParams(-1, -2);
         adjustParams.topMargin = gap;
         panel.addView(adjust, adjustParams);
@@ -426,16 +447,37 @@ public class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
-        button.setTextSize(compact ? 11 : 12);
+        button.setTextSize(compact ? 12 : 12);
         button.setTextColor(Color.WHITE);
-        button.setMinHeight(dp(compact ? 34 : 38));
-        button.setMinimumHeight(dp(compact ? 34 : 38));
-        button.setPadding(dp(3), 0, dp(3), 0);
-        button.setBackground(roundedBackground(Color.rgb(39, 53, 75), Color.rgb(65, 83, 110)));
+        button.setMinHeight(dp(compact ? 42 : 38));
+        button.setMinimumHeight(dp(compact ? 42 : 38));
+        button.setPadding(dp(8), 0, dp(8), 0);
+        button.setBackground(roundedBackground(0xFF29384D, 0xFF52657E));
         button.setStateListAnimator(null);
+        button.setFocusable(true);
+        button.setFocusableInTouchMode(true);
+        button.setOnFocusChangeListener((view, focused) -> {
+            button.setTextColor(focused ? Color.WHITE : 0xFFE0E8F2);
+            button.setBackground(roundedBackground(
+                    focused ? 0xFF087EBD : 0xFF29384D,
+                    focused ? 0xFF8BD8FF : 0xFF52657E));
+            if (focused && compact && fullscreenToolbar != null) {
+                fullscreenToolbar.post(() -> {
+                    int left = button.getLeft();
+                    int right = button.getRight();
+                    int scrollX = fullscreenToolbar.getScrollX();
+                    int visibleRight = scrollX + fullscreenToolbar.getWidth();
+                    if (left < scrollX) fullscreenToolbar.smoothScrollTo(left, 0);
+                    else if (right > visibleRight) fullscreenToolbar.smoothScrollTo(
+                            right - fullscreenToolbar.getWidth(), 0);
+                });
+            }
+        });
         button.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(compact ? 36 : 40), 1f);
-        params.setMargins(dp(2), 0, dp(2), 0);
+        LinearLayout.LayoutParams params = compact
+                ? new LinearLayout.LayoutParams(dp(68), dp(48))
+                : new LinearLayout.LayoutParams(0, dp(40), 1f);
+        params.setMargins(dp(2), dp(2), dp(2), dp(2));
         row.addView(button, params);
     }
 
