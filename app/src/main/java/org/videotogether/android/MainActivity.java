@@ -6,7 +6,6 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
-import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.net.Uri;
@@ -185,14 +184,15 @@ public class MainActivity extends Activity {
         playerView = new PlayerView(this);
         fullscreenExitButton = new Button(this);
         fullscreenExitButton.setText("退出全屏");
+        fullscreenExitButton.setAllCaps(false);
+        fullscreenExitButton.setTextSize(12);
+        fullscreenExitButton.setPadding(
+                (int) (10 * getResources().getDisplayMetrics().density),
+                0,
+                (int) (10 * getResources().getDisplayMetrics().density),
+                0);
+        fullscreenExitButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
         fullscreenExitButton.setVisibility(View.GONE);
-        FrameLayout.LayoutParams fullscreenButtonParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        int fullscreenButtonMargin = (int) (12 * getResources().getDisplayMetrics().density);
-        fullscreenButtonParams.setMargins(fullscreenButtonMargin, fullscreenButtonMargin,
-                fullscreenButtonMargin, fullscreenButtonMargin);
-        playerView.addView(fullscreenExitButton, fullscreenButtonParams);
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
@@ -386,6 +386,14 @@ public class MainActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
                 .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
+        // Place the fullscreen exit action in the controller's bottom time/progress
+        // row, next to the elapsed and total time labels, rather than over the video.
+        View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
+        if (timeControls instanceof LinearLayout) {
+            ((LinearLayout) timeControls).addView(fullscreenExitButton,
+                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         player.addListener(new Player.Listener() {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
