@@ -1,6 +1,9 @@
 package org.videotogether.android;
 
 import android.app.Activity;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
 import android.os.Handler;
@@ -111,94 +114,188 @@ public class MainActivity extends Activity {
         }
     };
 
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private GradientDrawable roundedBackground(int color, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(14));
+        if (strokeColor != Color.TRANSPARENT) drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+
+    private void addSectionLabel(String value) {
+        TextView label = new TextView(this);
+        label.setText(value);
+        label.setTextColor(Color.rgb(148, 163, 184));
+        label.setTextSize(12);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(2), dp(16), 0, dp(7));
+        controls.addView(label, params);
+    }
+
+    private void styleInput(EditText input) {
+        input.setSingleLine(true);
+        input.setTextSize(14);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.rgb(125, 139, 160));
+        input.setPadding(dp(14), 0, dp(14), 0);
+        input.setBackground(roundedBackground(Color.rgb(24, 34, 53), Color.rgb(47, 62, 86)));
+        input.setMinimumHeight(dp(50));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(50));
+        params.setMargins(0, dp(3), 0, dp(7));
+        controls.addView(input, params);
+    }
+
+    private void styleButton(Button button, int backgroundColor, int textColor) {
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setTextColor(textColor);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(12), dp(8), dp(12), dp(8));
+        button.setBackground(roundedBackground(backgroundColor, Color.TRANSPARENT));
+        button.setStateListAnimator(null);
+    }
+
+    private LinearLayout.LayoutParams buttonParams(int weight) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), weight);
+        params.setMargins(dp(3), dp(3), dp(3), dp(3));
+        return params;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        final int page = Color.rgb(10, 15, 27);
+        final int panel = Color.rgb(20, 29, 46);
+        final int accent = Color.rgb(59, 130, 246);
+        final int secondary = Color.rgb(39, 53, 75);
+        getWindow().setStatusBarColor(page);
+        getWindow().setNavigationBarColor(page);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(12, 10, 12, 10);
+        root.setBackgroundColor(page);
+        root.setPadding(dp(14), dp(8), dp(14), dp(10));
 
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
-        root.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+        controls.setPadding(dp(14), dp(12), dp(14), dp(12));
+        controls.setBackground(roundedBackground(panel, Color.rgb(34, 47, 68)));
+
+        ScrollView controlsScroll = new ScrollView(this);
+        controlsScroll.setFillViewport(true);
+        controlsScroll.setClipToPadding(false);
+        controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1.15f);
+        scrollParams.setMargins(0, 0, 0, dp(10));
+        root.addView(controlsScroll, scrollParams);
 
         TextView title = new TextView(this);
-        title.setText("VideoTogether Android");
-        title.setTextSize(22);
-        title.setGravity(Gravity.CENTER);
+        title.setText("VideoTogether");
+        title.setTextSize(25);
+        title.setTextColor(Color.WHITE);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         controls.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
+        TextView subtitle = new TextView(this);
+        subtitle.setText("一起观看 · 实时同步 · 流畅播放");
+        subtitle.setTextSize(12);
+        subtitle.setTextColor(Color.rgb(148, 163, 184));
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
+        subtitleParams.setMargins(0, dp(3), 0, dp(8));
+        controls.addView(subtitle, subtitleParams);
+
+        addSectionLabel("视频播放");
         urlInput = new EditText(this);
-        urlInput.setSingleLine(true);
-        urlInput.setHint("视频直链：MP4 / m3u8");
-        controls.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
+        urlInput.setHint("粘贴视频直链（MP4 / m3u8）");
+        styleInput(urlInput);
         String lastUrl = getPreferences(MODE_PRIVATE).getString("last_video_url", "");
         if (!lastUrl.isEmpty()) urlInput.setText(lastUrl);
 
-        relayUrlInput = new EditText(this);
-        relayUrlInput.setSingleLine(true);
-        relayUrlInput.setHint("HLS 中继服务器地址（https://...）");
-        controls.addView(relayUrlInput, new LinearLayout.LayoutParams(-1, -2));
-
-        relayTokenInput = new EditText(this);
-        relayTokenInput.setSingleLine(true);
-        relayTokenInput.setHint("中继访问令牌（留空则关闭中继）");
-        relayTokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        controls.addView(relayTokenInput, new LinearLayout.LayoutParams(-1, -2));
-
-        Button saveRelay = new Button(this);
-        saveRelay.setText("保存中继设置");
-        controls.addView(saveRelay, new LinearLayout.LayoutParams(-1, -2));
-
         Button play = new Button(this);
-        play.setText("播放视频（自动预缓存）");
-        controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
+        play.setText("▶   立即播放");
+        styleButton(play, accent, Color.WHITE);
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(-1, dp(50));
+        playParams.setMargins(0, dp(3), 0, dp(3));
+        controls.addView(play, playParams);
 
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
+        styleButton(retryButton, secondary, Color.WHITE);
         retryButton.setVisibility(View.GONE);
-        controls.addView(retryButton, new LinearLayout.LayoutParams(-1, -2));
+        controls.addView(retryButton, new LinearLayout.LayoutParams(-1, dp(46)));
 
+        addSectionLabel("HLS 中继设置（可选）");
+        relayUrlInput = new EditText(this);
+        relayUrlInput.setHint("中继服务器 HTTPS 地址");
+        styleInput(relayUrlInput);
+
+        relayTokenInput = new EditText(this);
+        relayTokenInput.setHint("访问令牌（留空则关闭中继）");
+        relayTokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        styleInput(relayTokenInput);
+
+        Button saveRelay = new Button(this);
+        saveRelay.setText("保存中继设置");
+        styleButton(saveRelay, secondary, Color.WHITE);
+        controls.addView(saveRelay, new LinearLayout.LayoutParams(-1, dp(46)));
+
+        addSectionLabel("一起观看");
         roomInput = new EditText(this);
-        roomInput.setSingleLine(true);
-        roomInput.setHint("房间名称");
-        controls.addView(roomInput, new LinearLayout.LayoutParams(-1, -2));
+        roomInput.setHint("输入房间名称");
+        styleInput(roomInput);
 
         passwordInput = new EditText(this);
-        passwordInput.setSingleLine(true);
-        passwordInput.setHint("房间密码（可留空）");
-        controls.addView(passwordInput, new LinearLayout.LayoutParams(-1, -2));
+        passwordInput.setHint("房间密码（可选）");
+        passwordInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        styleInput(passwordInput);
 
         LinearLayout roomButtons = new LinearLayout(this);
         roomButtons.setOrientation(LinearLayout.HORIZONTAL);
         Button create = new Button(this);
         create.setText("创建房间");
+        styleButton(create, accent, Color.WHITE);
         Button join = new Button(this);
         join.setText("加入房间");
+        styleButton(join, secondary, Color.WHITE);
         Button exit = new Button(this);
-        exit.setText("退出");
-        roomButtons.addView(create, new LinearLayout.LayoutParams(0, -2, 1));
-        roomButtons.addView(join, new LinearLayout.LayoutParams(0, -2, 1));
-        roomButtons.addView(exit, new LinearLayout.LayoutParams(0, -2, 1));
+        exit.setText("退出房间");
+        styleButton(exit, secondary, Color.rgb(248, 113, 113));
+        roomButtons.addView(create, buttonParams(1));
+        roomButtons.addView(join, buttonParams(1));
+        roomButtons.addView(exit, buttonParams(1));
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
+        status = new TextView(this);
+        status.setText("就绪 · 自动预缓存上限 512 MB");
+        status.setTextSize(12);
+        status.setTextColor(Color.rgb(148, 163, 184));
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(4), dp(12), dp(4), dp(4));
+        controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
         playerView = new PlayerView(this);
+        playerView.setBackgroundColor(Color.BLACK);
+        playerView.setUseArtwork(true);
         fullscreenToggleButton = new Button(this);
         fullscreenToggleButton.setText("全屏");
         fullscreenToggleButton.setAllCaps(false);
         fullscreenToggleButton.setTextSize(12);
-        fullscreenToggleButton.setPadding(
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0,
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0);
-        fullscreenToggleButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
-        root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        status = new TextView(this);
-        status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
-        status.setTextSize(13);
-        controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        fullscreenToggleButton.setTextColor(Color.WHITE);
+        fullscreenToggleButton.setBackground(roundedBackground(Color.rgb(39, 53, 75), Color.TRANSPARENT));
+        fullscreenToggleButton.setPadding(dp(10), 0, dp(10), 0);
+        fullscreenToggleButton.setMinHeight(dp(36));
+        LinearLayout.LayoutParams playerParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        playerParams.setMargins(0, 0, 0, dp(2));
+        root.addView(playerView, playerParams);
         setContentView(root);
 
         loadRelaySettings();
@@ -214,7 +311,8 @@ public class MainActivity extends Activity {
         fullscreenToggleButton.setOnClickListener(v -> {
             if (fullscreen) exitFullscreen(); else enterFullscreen();
         });
-        // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
+        // Do not attach a click listener to PlayerView: pausing must not exit fullscreen.
+        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
     }
