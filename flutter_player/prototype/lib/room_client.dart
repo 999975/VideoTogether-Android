@@ -207,8 +207,13 @@ class VideoTogetherRoomClient {
 
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) return;
-      final room = data['room'];
-      if (room is! Map<String, dynamic>) return;
+
+      // The official Go server embeds *Room in RoomResponse. Go's JSON
+      // encoder flattens embedded struct fields, so memberCount/name are
+      // directly under data; there is no data.room object.
+      // Keep support for a nested room object for compatible server forks.
+      final nestedRoom = data['room'];
+      final room = nestedRoom is Map<String, dynamic> ? nestedRoom : data;
 
       final confirmedMethod = _role == VideoTogetherRoomRole.member
           ? '/room/join'
