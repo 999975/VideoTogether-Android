@@ -34,6 +34,7 @@ jobs:
         run: |
           cp -R flutter_player/prototype/lib/. flutter_player/build/lib/
           cp flutter_player/prototype/pubspec.yaml flutter_player/build/pubspec.yaml
+          rm -rf flutter_player/build/test
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' flutter_player/build/android/app/build.gradle.kts
       - name: Resolve dependencies
         working-directory: flutter_player/build
