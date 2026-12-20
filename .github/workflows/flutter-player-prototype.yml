@@ -1,0 +1,52 @@
+name: Flutter yl_player prototype
+
+on:
+  push:
+    branches: [ "feature/yl-player-flutter-embed" ]
+    paths:
+      - "flutter_player/**"
+      - ".github/workflows/flutter-player-prototype.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.44.0"
+          cache: true
+      - name: Generate Android host project
+        run: flutter create --project-name videotogether_flutter --org org.videotogether --platforms android --overwrite flutter_player/build
+      - name: Apply prototype sources
+        run: |
+          cp -R flutter_player/prototype/lib/. flutter_player/build/lib/
+          cp flutter_player/prototype/pubspec.yaml flutter_player/build/pubspec.yaml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' flutter_player/build/android/app/build.gradle.kts
+      - name: Resolve dependencies
+        working-directory: flutter_player/build
+        run: flutter pub get
+      - name: Analyze Dart
+        working-directory: flutter_player/build
+        run: flutter analyze
+      - name: Build experimental APK
+        working-directory: flutter_player/build
+        run: flutter build apk --debug --target-platform android-arm,android-arm64
+      - name: Upload experimental APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VideoTogether-Flutter-yl-player-experimental
+          path: flutter_player/build/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
