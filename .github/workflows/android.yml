@@ -32,6 +32,9 @@ jobs:
       - name: Resolve Flutter dependencies
         working-directory: flutter
         run: flutter pub get
+      - name: Analyze Flutter player
+        working-directory: flutter
+        run: flutter analyze --no-pub
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
