@@ -39,6 +39,7 @@ class VideoTogetherRoomClient {
   VideoTogetherRoomRole? _role;
   int _memberCount = 0;
   bool _disposed = false;
+  Completer<void>? _joinCompleter;
 
   Stream<VideoTogetherRoomState> get states => _states.stream;
 
@@ -61,14 +62,16 @@ class VideoTogetherRoomClient {
     _role = role;
     _userId = '${DateTime.now().microsecondsSinceEpoch}-${Random.secure().nextInt(1 << 32)}';
     _memberCount = 0;
+    _joinCompleter = Completer<void>();
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_lastRoomKey, _roomName);
     await prefs.setString(_lastRoleKey, role.name);
 
-    _emit('正在连接房间…');
+    _emit('正在连接房间服务器…');
     try {
-      final socket = await WebSocket.connect(_endpoint);
+      final socket = await WebSocket.connect(_endpoint)
+          .timeout(const Duration(seconds: 12));
       if (_disposed || _role == null) {
         await socket.close();
         return;
@@ -78,35 +81,62 @@ class VideoTogetherRoomClient {
         _handleMessage,
         onError: (Object error) {
           _emit('房间连接中断', error: error.toString());
+          final pending = _joinCompleter;
+          if (pending != null && !pending.isCompleted) {
+            pending.completeError(StateError(error.toString()));
+          }
         },
         onDone: () {
           _heartbeat?.cancel();
           _socket = null;
+          final pending = _joinCompleter;
+          if (pending != null && !pending.isCompleted) {
+            pending.completeError(StateError('服务器关闭了连接'));
+          }
           if (_role != null) _emit('房间连接已断开');
         },
         cancelOnError: false,
       );
 
+      _emit(role == VideoTogetherRoomRole.member
+          ? '正在验证房间并加入…'
+          : '正在创建房间…');
       if (role == VideoTogetherRoomRole.member) {
         _send('/room/join', {
           'name': _roomName,
           'password': _password,
         });
+      } else {
+        _sendHostState();
+      }
+
+      await _joinCompleter!.future.timeout(
+        const Duration(seconds: 12),
+        onTimeout: () => throw TimeoutException('服务器未确认加入房间，请检查房间名称或网络'),
+      );
+
+      if (_socket == null || _role == null) {
+        throw StateError('房间连接已断开');
+      }
+      if (role == VideoTogetherRoomRole.member) {
+        _sendMemberStatus();
         _heartbeat = Timer.periodic(
           const Duration(seconds: 5),
           (_) => _sendMemberStatus(),
         );
-        _sendMemberStatus();
       } else {
-        _sendHostState();
         _heartbeat = Timer.periodic(
           const Duration(seconds: 2),
           (_) => _sendHostState(),
         );
       }
-      _emit('已连接房间服务');
+      _emit('已成功加入房间');
     } catch (error) {
-      _emit('房间连接失败', error: error.toString());
+      _heartbeat?.cancel();
+      _heartbeat = null;
+      _emit('加入房间失败', error: error.toString());
+    } finally {
+      _joinCompleter = null;
     }
   }
 
@@ -153,18 +183,39 @@ class VideoTogetherRoomClient {
     try {
       final decoded = jsonDecode(raw as String);
       if (decoded is! Map<String, dynamic>) return;
+      final method = decoded['method']?.toString() ?? '';
       final error = decoded['errorMessage'];
       if (error != null && error.toString().isNotEmpty) {
-        _emit('房间操作失败', error: error.toString());
+        final message = error.toString();
+        _emit('加入房间失败', error: message);
+        final pending = _joinCompleter;
+        if (pending != null && !pending.isCompleted) {
+          pending.completeError(StateError(message));
+        }
         return;
       }
+
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) return;
       final room = data['room'];
-      if (room is Map<String, dynamic>) {
+      if (room is! Map<String, dynamic>) return;
+
+      final confirmedMethod = _role == VideoTogetherRoomRole.member
+          ? '/room/join'
+          : '/room/update';
+      if (method == confirmedMethod) {
         final count = room['memberCount'];
         if (count is num) _memberCount = count.toInt();
-        _emit('房间已连接');
+        final pending = _joinCompleter;
+        if (pending != null && !pending.isCompleted) pending.complete();
+        _emit('已成功加入房间');
+        return;
+      }
+
+      if (method == '/room/update_member' || method == '/room/update') {
+        final count = room['memberCount'];
+        if (count is num) _memberCount = count.toInt();
+        _emit('房间人数已更新');
       }
     } catch (_) {
       // Ignore unrelated or malformed room-service messages.
