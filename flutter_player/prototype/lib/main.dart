@@ -226,12 +226,13 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _applyRemotePlayback(VideoTogetherRoomState state) async {
     if (_applyingRemotePlayback ||
         state.role != VideoTogetherRoomRole.member ||
-        state.videoUrl.isEmpty) return;
+        state.videoUrl.isEmpty) {
+      return;
+    }
     _applyingRemotePlayback = true;
     try {
       final player = await _playerFuture;
       if (_currentUrl != state.videoUrl || _session == null) {
-        _currentUrl = state.videoUrl;
         _url.text = state.videoUrl;
         final uri = Uri.tryParse(state.videoUrl);
         if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
@@ -246,6 +247,7 @@ class _PlayerPageState extends State<PlayerPage> {
         );
         _session = session;
         await session.ready;
+        _currentUrl = state.videoUrl;
       }
       final session = _session;
       if (session == null) return;
