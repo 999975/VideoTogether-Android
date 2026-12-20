@@ -310,7 +310,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams playerParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         playerParams.setMargins(0, 0, 0, dp(2));
         root.addView(videoContainer, playerParams);
-        playerView.setControllerVisibilityListener(visibility -> {
+        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
             if (fullscreenToolbar != null) {
                 fullscreenToolbar.setVisibility(fullscreen && visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
             }
