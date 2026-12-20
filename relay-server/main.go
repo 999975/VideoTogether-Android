@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -35,7 +34,7 @@ func main() {
 	if len(hosts) == 0 { panic("RELAY_ALLOWED_HOSTS must list permitted source domains") }
 	r := &relay{token: token, hosts: hosts, public: strings.TrimRight(os.Getenv("RELAY_PUBLIC_URL"), "/")}
 	tr := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
+		Proxy: nil,
 		DialContext: r.safeDial,
 		TLSHandshakeTimeout: 10*time.Second,
 		ResponseHeaderTimeout: 20*time.Second,
@@ -75,7 +74,9 @@ func (r *relay) safeDial(ctx context.Context, network, address string) (net.Conn
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host); if err != nil { return nil, err }
 	var last error
 	for _, ip := range ips {
-		a := netip.Addr(ip).Unmap()
+		a, ok := netip.AddrFromSlice(ip)
+		if !ok { continue }
+		a = a.Unmap()
 		if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.IsUnspecified() { continue }
 		d := net.Dialer{Timeout: 10*time.Second}
 		c, e := d.DialContext(ctx, network, net.JoinHostPort(a.String(), port))
@@ -137,4 +138,3 @@ func (r *relay) handle(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodHead { _, _ = io.Copy(w, resp.Body) }
 }
 
-var _ = strconv.Itoa
