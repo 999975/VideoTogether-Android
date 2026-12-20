@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
     private SimpleCache videoCache;
     private PlayerView playerView;
     private LinearLayout root, controls;
+    private ScrollView controlsScroll;
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
@@ -189,7 +190,7 @@ public class MainActivity extends Activity {
         controls.setPadding(dp(14), dp(12), dp(14), dp(12));
         controls.setBackground(roundedBackground(panel, Color.rgb(34, 47, 68)));
 
-        ScrollView controlsScroll = new ScrollView(this);
+        controlsScroll = new ScrollView(this);
         controlsScroll.setFillViewport(true);
         controlsScroll.setClipToPadding(false);
         controlsScroll.addView(controls, new ScrollView.LayoutParams(-1, -2));
@@ -321,7 +322,7 @@ public class MainActivity extends Activity {
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
-        controls.setVisibility(View.GONE);
+        controlsScroll.setVisibility(View.GONE);
         fullscreenToggleButton.setText("退出全屏");
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
@@ -338,7 +339,7 @@ public class MainActivity extends Activity {
         if (!fullscreen) return;
         fullscreen = false;
         fullscreenToggleButton.setText("全屏");
-        controls.setVisibility(View.VISIBLE);
+        controlsScroll.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
