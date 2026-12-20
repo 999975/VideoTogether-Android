@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
-    private Button fullscreenExitButton;
+    private Button fullscreenToggleButton;
     private Button fullscreenEnterButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
@@ -184,27 +184,16 @@ public class MainActivity extends Activity {
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
         playerView = new PlayerView(this);
-        fullscreenExitButton = new Button(this);
-        fullscreenExitButton.setText("退出全屏");
-        fullscreenExitButton.setAllCaps(false);
-        fullscreenExitButton.setTextSize(12);
-        fullscreenExitButton.setPadding(
+        fullscreenToggleButton = new Button(this);
+        fullscreenToggleButton.setText("全屏");
+        fullscreenToggleButton.setAllCaps(false);
+        fullscreenToggleButton.setTextSize(12);
+        fullscreenToggleButton.setPadding(
                 (int) (10 * getResources().getDisplayMetrics().density),
                 0,
                 (int) (10 * getResources().getDisplayMetrics().density),
                 0);
-        fullscreenExitButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
-        fullscreenExitButton.setVisibility(View.GONE);
-        fullscreenEnterButton = new Button(this);
-        fullscreenEnterButton.setText("全屏");
-        fullscreenEnterButton.setAllCaps(false);
-        fullscreenEnterButton.setTextSize(12);
-        fullscreenEnterButton.setPadding(
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0,
-                (int) (10 * getResources().getDisplayMetrics().density),
-                0);
-        fullscreenEnterButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
+        fullscreenToggleButton.setMinHeight((int) (36 * getResources().getDisplayMetrics().density));
         root.addView(playerView, new LinearLayout.LayoutParams(-1, 0, 1));
 
         status = new TextView(this);
@@ -223,8 +212,9 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        fullscreenExitButton.setOnClickListener(v -> exitFullscreen());
-        fullscreenEnterButton.setOnClickListener(v -> enterFullscreen());
+        fullscreenToggleButton.setOnClickListener(v -> {
+            if (fullscreen) exitFullscreen(); else enterFullscreen();
+        });
         // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
@@ -235,8 +225,7 @@ public class MainActivity extends Activity {
         if (fullscreen) return;
         fullscreen = true;
         controls.setVisibility(View.GONE);
-        fullscreenEnterButton.setVisibility(View.GONE);
-        fullscreenExitButton.setVisibility(View.VISIBLE);
+        fullscreenToggleButton.setText("退出全屏");
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, -1));
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -251,8 +240,7 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
-        fullscreenExitButton.setVisibility(View.GONE);
-        fullscreenEnterButton.setVisibility(View.VISIBLE);
+        fullscreenToggleButton.setText("全屏");
         controls.setVisibility(View.VISIBLE);
         playerView.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1));
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
@@ -409,10 +397,7 @@ public class MainActivity extends Activity {
         // row, next to the elapsed and total time labels, rather than over the video.
         View timeControls = playerView.findViewById(androidx.media3.ui.R.id.exo_time);
         if (timeControls instanceof LinearLayout) {
-            ((LinearLayout) timeControls).addView(fullscreenEnterButton,
-                    new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT));
-            ((LinearLayout) timeControls).addView(fullscreenExitButton,
+            ((LinearLayout) timeControls).addView(fullscreenToggleButton,
                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
         }
