@@ -559,8 +559,14 @@ public class MainActivity extends Activity {
             lastRequestedM3u8Url = remoteUrl;
             sendMessage("m3u8_req", jsonData("m3u8Url", remoteUrl));
         }
-        String currentUrl = urlInput.getText().toString().trim();
-        if (!remoteUrl.equals(currentUrl)) {
+        // Compare against the actual player item, not the text field: the
+        // field may contain a saved URL even though no media is prepared yet.
+        String currentPlayerUrl = "";
+        if (player.getCurrentMediaItem() != null
+                && player.getCurrentMediaItem().localConfiguration != null) {
+            currentPlayerUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
+        }
+        if (!remoteUrl.equals(currentPlayerUrl)) {
             urlInput.setText(remoteUrl);
             player.setMediaItem(MediaItem.fromUri(remoteUrl));
             player.prepare();
