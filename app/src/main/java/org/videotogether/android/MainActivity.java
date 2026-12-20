@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, controls;
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
+    private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
@@ -109,6 +110,8 @@ public class MainActivity extends Activity {
         urlInput.setSingleLine(true);
         urlInput.setHint("视频直链：MP4 / m3u8");
         controls.addView(urlInput, new LinearLayout.LayoutParams(-1, -2));
+        String lastUrl = getPreferences(MODE_PRIVATE).getString("last_video_url", "");
+        if (!lastUrl.isEmpty()) urlInput.setText(lastUrl);
 
         relayUrlInput = new EditText(this);
         relayUrlInput.setSingleLine(true);
@@ -128,6 +131,10 @@ public class MainActivity extends Activity {
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
+        retryButton = new Button(this);
+        retryButton.setText("重新加载视频");
+        retryButton.setVisibility(View.GONE);
+        controls.addView(retryButton, new LinearLayout.LayoutParams(-1, -2));
 
         roomInput = new EditText(this);
         roomInput.setSingleLine(true);
@@ -170,6 +177,7 @@ public class MainActivity extends Activity {
 
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
+        retryButton.setOnClickListener(v -> startVideo());
         playerView.setOnClickListener(v -> { if (fullscreen) exitFullscreen(); });
         create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
