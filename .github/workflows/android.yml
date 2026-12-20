@@ -31,15 +31,13 @@ jobs:
           channel: stable
           cache: true
       - name: Generate Flutter module host project
-        working-directory: flutter
         run: |
-          cp pubspec.yaml /tmp/vt-pubspec.yaml
-          cp lib/main.dart /tmp/vt-main.dart
-          flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub --overwrite .
-          cp /tmp/vt-pubspec.yaml pubspec.yaml
-          cp /tmp/vt-main.dart lib/main.dart
-          rm -rf test
-          rm -f analysis_options.yaml
+          flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub /tmp/vt_flutter_module
+          test -f /tmp/vt_flutter_module/.android/include_flutter.groovy
+          rm -rf flutter/.android
+          cp -R /tmp/vt_flutter_module/.android flutter/.android
+          rm -rf flutter/test
+          rm -f flutter/analysis_options.yaml
       - name: Resolve Flutter dependencies
         working-directory: flutter
         run: flutter pub get
