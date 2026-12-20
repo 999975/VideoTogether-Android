@@ -258,9 +258,20 @@ public class MainActivity extends Activity {
     private void saveRelaySettings() {
         String endpoint = relayUrlInput.getText().toString().trim().replaceAll("/+$", "");
         String token = relayTokenInput.getText().toString().trim();
-        if (!endpoint.isEmpty() && (!endpoint.startsWith("https://") || token.length() < 32)) {
-            status.setText("中继地址必须使用 HTTPS，令牌至少 32 个字符；也可将两项留空关闭中继。");
-            return;
+        if (!endpoint.isEmpty()) {
+            Uri parsedEndpoint = Uri.parse(endpoint);
+            boolean validOrigin = "https".equalsIgnoreCase(parsedEndpoint.getScheme())
+                    && parsedEndpoint.getHost() != null
+                    && !parsedEndpoint.getHost().isEmpty()
+                    && (parsedEndpoint.getPath() == null || parsedEndpoint.getPath().isEmpty()
+                        || "/".equals(parsedEndpoint.getPath()))
+                    && parsedEndpoint.getQuery() == null
+                    && parsedEndpoint.getFragment() == null
+                    && parsedEndpoint.getUserInfo() == null;
+            if (!validOrigin || token.length() < 32) {
+                status.setText("中继地址必须是 HTTPS 域名根地址（不能包含路径、参数或片段），令牌至少 32 个字符；也可将两项留空关闭中继。");
+                return;
+            }
         }
         if (endpoint.isEmpty()) token = "";
         try {
