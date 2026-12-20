@@ -68,7 +68,6 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private Button fullscreenToggleButton;
-    private Button fullscreenEnterButton;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status;
     private OkHttpClient http;
