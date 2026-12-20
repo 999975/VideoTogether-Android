@@ -34,7 +34,7 @@ jobs:
         run: |
           cp pubspec.yaml /tmp/vt-pubspec.yaml
           cp lib/main.dart /tmp/vt-main.dart
-          flutter create --template module --org org.videotogether --project-name videotogether_player --platforms android --no-pub --overwrite .
+          flutter create --template module --org org.videotogether --project-name videotogether_player --no-pub --overwrite .
           cp /tmp/vt-pubspec.yaml pubspec.yaml
           cp /tmp/vt-main.dart lib/main.dart
       - name: Resolve Flutter dependencies
