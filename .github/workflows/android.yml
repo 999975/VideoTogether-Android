@@ -1,4 +1,5 @@
 name: Android APK
+# Re-run CI after Flutter module template cleanup
 
 on:
   push:
