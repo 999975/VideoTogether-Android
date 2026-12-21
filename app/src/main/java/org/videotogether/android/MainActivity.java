@@ -321,12 +321,6 @@ public class MainActivity extends Activity {
         roomButtons.addView(exit, new LinearLayout.LayoutParams(0, -2, 1));
         controls.addView(roomButtons, new LinearLayout.LayoutParams(-1, -2));
 
-        roomInfo = new TextView(this);
-        roomInfo.setTextSize(14);
-        roomInfo.setPadding(0, dp(6), 0, dp(6));
-        roomInfo.setText("房间：未加入");
-        controls.addView(roomInfo, new LinearLayout.LayoutParams(-1, -2));
-
         playerView = new PlayerView(this);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
@@ -2470,12 +2464,12 @@ public class MainActivity extends Activity {
     }
 
     private void updateRoomInfo(int memberCount) {
-        if (roomInfo == null) return;
         String roleLabel = "master".equals(role) ? "房主" : ("member".equals(role) ? "成员" : "未加入");
         String text = "房间：" + (roomName.isEmpty() ? "未加入" : roomName)
                 + "  ·  " + roleLabel;
         if (memberCount >= 0) text += "  ·  在线 " + memberCount + " 人";
-        roomInfo.setText(text);
+        // Keep room/member details exclusively in the fullscreen overlay.
+        if (roomInfo != null) roomInfo.setText(text);
         if (fullscreenRoomInfo != null) {
             fullscreenRoomInfo.setText(text);
             updateFullscreenRoomInfoVisibility();
