@@ -353,8 +353,9 @@ public class MainActivity extends Activity {
         playbackInfo.setClickable(false);
         FrameLayout.LayoutParams infoParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.START);
-        infoParams.setMargins(dp(14), 0, dp(14), dp(76));
+                Gravity.TOP | Gravity.END);
+        // Place codec details directly beneath the fullscreen network-speed indicator.
+        infoParams.setMargins(0, dp(60), dp(14), 0);
         playerContainer.addView(playbackInfo, infoParams);
         playbackInfo.setVisibility(View.GONE);
 
@@ -1052,7 +1053,8 @@ public class MainActivity extends Activity {
 
     private void updatePlaybackInfoVisibility() {
         if (playbackInfo == null) return;
-        playbackInfo.setVisibility(playerControllerVisible && player != null
+        // Playback details are shown only in landscape fullscreen, below network speed.
+        playbackInfo.setVisibility(fullscreen && playerControllerVisible && player != null
                 && player.getCurrentMediaItem() != null ? View.VISIBLE : View.GONE);
     }
 
