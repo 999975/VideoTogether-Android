@@ -51,6 +51,7 @@ import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -79,7 +80,23 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status, roomInfo;
+    private TextView status, roomInfo, networkSpeed;
+    private final AtomicLong networkBytesWindow = new AtomicLong();
+    private final Runnable networkSpeedUpdater = new Runnable() {
+        private long lastSampleMs = android.os.SystemClock.elapsedRealtime();
+        @Override public void run() {
+            long now = android.os.SystemClock.elapsedRealtime();
+            long elapsed = Math.max(1, now - lastSampleMs);
+            long bytes = networkBytesWindow.getAndSet(0);
+            lastSampleMs = now;
+            double bytesPerSecond = bytes * 1000.0 / elapsed;
+            String value = bytesPerSecond >= 1024 * 1024
+                    ? String.format(java.util.Locale.US, "%.2f MB/s", bytesPerSecond / (1024 * 1024))
+                    : String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSecond / 1024.0);
+            if (networkSpeed != null) networkSpeed.setText("实时网速  ↓ " + value);
+            handler.postDelayed(this, 1000);
+        }
+    };
     private OkHttpClient http;
     private volatile WebSocket socket;
     private volatile String role = "";
@@ -257,6 +274,13 @@ public class MainActivity extends Activity {
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+        networkSpeed = new TextView(this);
+        networkSpeed.setText("实时网速  ↓ 0 KB/s");
+        networkSpeed.setTextSize(13);
+        networkSpeed.setTextColor(Color.rgb(99, 112, 132));
+        networkSpeed.setPadding(dp(4), dp(8), dp(4), dp(4));
+        controls.addView(networkSpeed, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -265,6 +289,7 @@ public class MainActivity extends Activity {
 
         loadRelaySettings();
         initializePlayer();
+        handler.postDelayed(networkSpeedUpdater, 1000);
         http = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -658,7 +683,15 @@ public class MainActivity extends Activity {
         videoCache = new SimpleCache(cacheDir,
                 new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
                 new StandaloneDatabaseProvider(this));
-        DataSource.Factory upstream = new DefaultDataSource.Factory(this);
+        TransferListener networkTransferListener = new TransferListener() {
+            @Override public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
+            @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
+            @Override public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork, int bytesTransferred) {
+                if (isNetwork && bytesTransferred > 0) networkBytesWindow.addAndGet(bytesTransferred);
+            }
+            @Override public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
+        };
+        DataSource.Factory upstream = new DefaultDataSource.Factory(this).setTransferListener(networkTransferListener);
         DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(new RelayRoutingDataSource(upstream.createDataSource()));
         CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                 .setCache(videoCache)
@@ -1443,6 +1476,7 @@ public class MainActivity extends Activity {
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
+        handler.removeCallbacks(networkSpeedUpdater);
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
         if (videoCache != null) { videoCache.release(); videoCache = null; }
