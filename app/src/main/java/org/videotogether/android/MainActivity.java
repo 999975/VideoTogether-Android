@@ -1972,7 +1972,17 @@ public class MainActivity extends Activity {
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
-        if (videoCache != null) { videoCache.release(); videoCache = null; }
+        if (videoCache != null) {
+            try {
+                videoCache.release();
+            } catch (Exception cacheReleaseError) {
+                // Cache cleanup must never crash Activity shutdown.
+                android.util.Log.w("VideoTogether", "Cache release failed during shutdown",
+                        cacheReleaseError);
+            } finally {
+                videoCache = null;
+            }
+        }
         if (http != null) http.dispatcher().executorService().shutdown();
         super.onDestroy();
     }
