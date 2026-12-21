@@ -9,6 +9,7 @@ on:
 permissions:
   contents: read
 
+# Rebuild after removing home-screen live network speed.
 jobs:
   build:
     runs-on: ubuntu-latest
