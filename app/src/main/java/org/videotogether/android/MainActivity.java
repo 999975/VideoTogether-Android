@@ -469,8 +469,6 @@ public class MainActivity extends Activity {
         create.setOnClickListener(v -> createRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
-        join.setOnClickListener(v -> joinRoom());
-        exit.setOnClickListener(v -> exitRoom());
     }
 
 
