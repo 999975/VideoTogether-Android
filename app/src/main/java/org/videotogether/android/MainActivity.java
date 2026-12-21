@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private FrameLayout playerContainer;
     private Button touchLockButton;
     private boolean touchLocked = false;
+    private boolean playerControllerVisible = true;
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
     private boolean fullscreen = false;
@@ -211,6 +212,10 @@ public class MainActivity extends Activity {
         playerView = new PlayerView(this);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        playerView.setControllerVisibilityListener((visibility) -> {
+            playerControllerVisible = visibility == View.VISIBLE;
+            if (!touchLocked) updateTouchLockButtonVisibility();
+        });
 
         // The lock control sits above the video and remains available while
         // PlayerView's own touch controller is disabled.
@@ -329,7 +334,7 @@ public class MainActivity extends Activity {
                 touchLockButton.setVisibility(View.VISIBLE);
                 handler.postDelayed(hideTouchLockButton, 2500);
             } else {
-                touchLockButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
+                touchLockButton.setVisibility(fullscreen && playerControllerVisible ? View.VISIBLE : View.GONE);
             }
         }
     }
@@ -342,12 +347,9 @@ public class MainActivity extends Activity {
     }
 
     private void updateTouchLockButtonVisibility() {
-        if (touchLockButton != null) {
-            if (!fullscreen) {
-                touchLockButton.setVisibility(View.GONE);
-            } else if (!touchLocked) {
-                touchLockButton.setVisibility(View.VISIBLE);
-            }
+        if (touchLockButton != null && !touchLocked) {
+            touchLockButton.setVisibility(
+                    fullscreen && playerControllerVisible ? View.VISIBLE : View.GONE);
         }
     }
 
