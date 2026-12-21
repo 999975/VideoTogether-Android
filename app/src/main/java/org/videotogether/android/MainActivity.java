@@ -2161,7 +2161,7 @@ public class MainActivity extends Activity {
             });
             return;
         }
-        new Thread(() -> {
+        Thread relayWorker = new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
                 if (content == null) {
@@ -2202,7 +2202,17 @@ public class MainActivity extends Activity {
                 activeRelayRequests.remove(relayRequestKey);
                 relayFetchPermits.release();
             }
-        }).start();
+        });
+        try {
+            relayWorker.start();
+        } catch (RuntimeException startError) {
+            activeRelayRequests.remove(relayRequestKey);
+            relayFetchPermits.release();
+            if (requestGeneration == socketGeneration && socket == requestSocket
+                    && !leavingRoom && "master".equals(role)) {
+                runOnUiThread(() -> status.setText("HLS 中继任务启动失败：" + startError.getMessage()));
+            }
+        }
     }
 
     private void fetchAndReplyRealUrl(String m3u8Url, int index, String origin, int messageGeneration) {
@@ -2222,7 +2232,7 @@ public class MainActivity extends Activity {
             });
             return;
         }
-        new Thread(() -> {
+        Thread relayWorker = new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
                 if (content == null) {
@@ -2272,7 +2282,17 @@ public class MainActivity extends Activity {
                 activeRelayRequests.remove(relayRequestKey);
                 relayFetchPermits.release();
             }
-        }).start();
+        });
+        try {
+            relayWorker.start();
+        } catch (RuntimeException startError) {
+            activeRelayRequests.remove(relayRequestKey);
+            relayFetchPermits.release();
+            if (requestGeneration == socketGeneration && socket == requestSocket
+                    && !leavingRoom && "master".equals(role)) {
+                runOnUiThread(() -> status.setText("HLS 中继任务启动失败：" + startError.getMessage()));
+            }
+        }
     }
 
     private synchronized boolean registerRelayCall(okhttp3.Call call, int generation,
