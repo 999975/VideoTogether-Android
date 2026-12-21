@@ -2197,6 +2197,14 @@ public class MainActivity extends Activity {
         final WebSocket requestSocket = socket;
         if (requestGeneration != socketGeneration || requestSocket == null
                 || !"master".equals(role) || leavingRoom) return;
+        if (!relayFetchPermits.tryAcquire()) {
+            runOnUiThread(() -> {
+                if (requestGeneration == socketGeneration && !leavingRoom) {
+                    status.setText("HLS 中继请求较多，请稍后重试。");
+                }
+            });
+            return;
+        }
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
