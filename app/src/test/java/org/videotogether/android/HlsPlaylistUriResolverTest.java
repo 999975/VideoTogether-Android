@@ -78,6 +78,19 @@ public class HlsPlaylistUriResolverTest {
         assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
+    @Test public void resolvesQueryOnlyAndFragmentOnlyPlaylistLines() {
+        String input = "?token=abc\\n#fragment\\n";
+        String expected = "https://cdn.example.net/live/channel/index.m3u8?token=abc\\n"
+                + "https://cdn.example.net/live/channel/index.m3u8?token=old#fragment\\n";
+        String baseWithQuery = "https://cdn.example.net/live/channel/index.m3u8?token=old";
+        assertEquals(expected, HlsPlaylistUriResolver.resolvePlaylistUris(input, baseWithQuery));
+    }
+
+    @Test public void resolvesProtocolRelativePlaylistLines() {
+        assertEquals("https://media.example.org/segment.ts\\n",
+                HlsPlaylistUriResolver.resolvePlaylistUris("//media.example.org/segment.ts\\n", CDN));
+    }
+
     @Test public void acceptsWhitespaceAndCaseInUriAttributeName() {
         String playlist = "#EXT-X-MAP:uri = \"init.mp4\"\n"
                 + "#EXT-X-MEDIA:TYPE=AUDIO, URI = \"audio/en.m3u8\"\n";
