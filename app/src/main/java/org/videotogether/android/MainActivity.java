@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
     private final Runnable roomHeartbeat = new Runnable() {
         @Override public void run() {
             if (!"master".equals(role) || socket == null || leavingRoom) return;
-            sendRoomState();
+            sendRoomState(socketGeneration);
             handler.postDelayed(this, 2000);
         }
     };
@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
     private final Runnable memberHeartbeat = new Runnable() {
         @Override public void run() {
             if (!"member".equals(role) || socket == null || leavingRoom) return;
-            sendMemberStatus();
+            sendMemberStatus(socketGeneration);
             handler.postDelayed(this, 5000);
         }
     };
@@ -1278,7 +1278,7 @@ public class MainActivity extends Activity {
         player.prepare();
         player.play();
         enterFullscreen();
-        if ("master".equals(role)) sendRoomState();
+        if ("master".equals(role)) sendRoomState(socketGeneration);
     }
 
     private void createRoom() {
@@ -1350,7 +1350,7 @@ public class MainActivity extends Activity {
                             sendMessage("/room/join", data);
                         } catch (Exception ignored) { }
                     } else {
-                        sendRoomState();
+                        sendRoomState(generation);
                     }
                     handler.removeCallbacks(roomHeartbeat);
                     handler.removeCallbacks(memberHeartbeat);
@@ -1441,8 +1441,9 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void sendRoomState() {
-        if (socket == null || !"master".equals(role) || player == null) return;
+    private synchronized void sendRoomState(int expectedGeneration) {
+        if (expectedGeneration != socketGeneration || leavingRoom || socket == null
+                || !"master".equals(role) || player == null) return;
         try {
             JSONObject data = new JSONObject();
             // Sync the media item actually loaded by ExoPlayer, not an
@@ -1468,14 +1469,15 @@ public class MainActivity extends Activity {
             lastRoomUpdateSendElapsedMs = android.os.SystemClock.elapsedRealtime();
             data.put("sendLocalTimestamp", sendLocalTimestamp);
             data.put("m3u8Url", isM3u8Url(url) ? url : "");
-            sendMessage("/room/update", data);
+            sendMessageForGeneration("/room/update", data, expectedGeneration, "master");
         } catch (Exception e) {
             status.setText("同步房间状态失败：" + e.getMessage());
         }
     }
 
-    private void sendMemberStatus() {
-        if (socket == null || !"member".equals(role) || leavingRoom) return;
+    private synchronized void sendMemberStatus(int expectedGeneration) {
+        if (expectedGeneration != socketGeneration || leavingRoom || socket == null
+                || !"member".equals(role)) return;
         try {
             JSONObject data = new JSONObject();
             data.put("password", roomPassword);
@@ -1488,7 +1490,7 @@ public class MainActivity extends Activity {
                     && player.getPlayWhenReady()
                     && player.getPlaybackState() == Player.STATE_BUFFERING);
             data.put("currentUrl", memberRoomUrl);
-            sendMessage("/room/update_member", data);
+            sendMessageForGeneration("/room/update_member", data, expectedGeneration, "member");
         } catch (Exception e) {
             status.setText("更新成员状态失败：" + e.getMessage());
         }
@@ -1600,7 +1602,7 @@ public class MainActivity extends Activity {
                     applyRemoteState(stateData, messageGeneration);
                     if ("/room/join".equals(method)) {
                         handler.removeCallbacks(memberHeartbeat);
-                        sendMemberStatus();
+                        sendMemberStatus(messageGeneration);
                         handler.postDelayed(memberHeartbeat, 5000);
                     }
                 } else {
