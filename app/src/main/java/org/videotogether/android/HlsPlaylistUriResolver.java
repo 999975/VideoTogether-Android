@@ -10,7 +10,7 @@ final class HlsPlaylistUriResolver {
 
     static String resolveUriAttributes(String content, String baseUrl) {
         if (content == null || content.isEmpty() || baseUrl == null || baseUrl.isEmpty()) return content;
-        Pattern pattern = Pattern.compile("(?i)(URI\\s*=\\s*\\\")([^\\\"]*)(\\\")");
+        Pattern pattern = Pattern.compile("(?i)([:,]\\s*URI\\s*=\\s*\\\")([^\\\"]*)(\\\")");
         Matcher matcher = pattern.matcher(content);
         StringBuffer result = new StringBuffer();
         URI base;
