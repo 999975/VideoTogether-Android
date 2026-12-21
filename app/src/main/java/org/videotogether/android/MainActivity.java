@@ -465,7 +465,10 @@ public class MainActivity extends Activity {
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
-        // Do not attach a click listener to PlayerView: taps on its playback\n        // controls (especially pause) can bubble up and accidentally exit fullscreen.\n        create.setOnClickListener(v -> createRoom());
+        // Keep player-surface taps separate from room action buttons.
+        create.setOnClickListener(v -> createRoom());
+        join.setOnClickListener(v -> joinRoom());
+        exit.setOnClickListener(v -> exitRoom());
         join.setOnClickListener(v -> joinRoom());
         exit.setOnClickListener(v -> exitRoom());
     }
