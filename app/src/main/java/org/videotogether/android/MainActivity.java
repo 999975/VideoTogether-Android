@@ -1590,6 +1590,12 @@ public class MainActivity extends Activity {
             currentPlayerUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
         }
         if (!remoteUrl.equals(currentPlayerUrl)) {
+            // A room update may replace the failed item while its network retry
+            // is still queued. Cancel that retry so it cannot prepare the old
+            // room item over the newly synchronized media.
+            if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+            playbackRetryTask = null;
+            playbackRetryAttempts = 0;
             urlInput.setText(remoteUrl);
             player.setMediaItem(buildMediaItem(remoteUrl));
             player.prepare();
