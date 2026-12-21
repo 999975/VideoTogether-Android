@@ -164,11 +164,50 @@ public class MainActivity extends Activity {
                 if (fullscreen) {
                     view.setPadding(baseLeft, baseTop, baseRight, baseBottom);
                 } else {
+                    // System-bar insets alone are not sufficient on every device:
+                    // explicitly include display-cutout safe insets on Android 9+.
+                    int safeLeft = insets.getSystemWindowInsetLeft();
+                    int safeTop = insets.getSystemWindowInsetTop();
+                    int safeRight = insets.getSystemWindowInsetRight();
+                    int safeBottom = insets.getSystemWindowInsetBottom();
+
+                    if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        android.view.DisplayCutout cutout = insets.getDisplayCutout();
+                        if (cutout != null) {
+                            safeLeft = Math.max(safeLeft, cutout.getSafeInsetLeft());
+                            safeTop = Math.max(safeTop, cutout.getSafeInsetTop());
+                            safeRight = Math.max(safeRight, cutout.getSafeInsetRight());
+                            safeBottom = Math.max(safeBottom, cutout.getSafeInsetBottom());
+                        }
+                    }
+
+                    // Android 12+ also exposes rounded-corner radii. Keep edge
+                    // controls inside those corners without reducing immersive video.
+                    if (android.os.Build.VERSION.SDK_INT >= 31) {
+                        android.view.RoundedCorner corner;
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+                        if (corner != null) safeLeft = Math.max(safeLeft, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT);
+                        if (corner != null) safeLeft = Math.max(safeLeft, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+                        if (corner != null) safeRight = Math.max(safeRight, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT);
+                        if (corner != null) safeRight = Math.max(safeRight, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT);
+                        if (corner != null) safeTop = Math.max(safeTop, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_RIGHT);
+                        if (corner != null) safeTop = Math.max(safeTop, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_LEFT);
+                        if (corner != null) safeBottom = Math.max(safeBottom, corner.getRadius());
+                        corner = insets.getRoundedCorner(android.view.RoundedCorner.POSITION_BOTTOM_RIGHT);
+                        if (corner != null) safeBottom = Math.max(safeBottom, corner.getRadius());
+                    }
+
                     view.setPadding(
-                            baseLeft + insets.getSystemWindowInsetLeft(),
-                            baseTop + insets.getSystemWindowInsetTop(),
-                            baseRight + insets.getSystemWindowInsetRight(),
-                            baseBottom + insets.getSystemWindowInsetBottom());
+                            baseLeft + safeLeft,
+                            baseTop + safeTop,
+                            baseRight + safeRight,
+                            baseBottom + safeBottom);
                 }
                 return insets;
             });
