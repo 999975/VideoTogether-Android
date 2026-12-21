@@ -1958,6 +1958,31 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    // Publish a host playlist response while holding the session monitor.
+    // This closes the gap between validating/caching an async result and
+    // sending it: a room switch cannot invalidate the generation in between.
+    private synchronized boolean cacheM3u8ContentAndSendForGeneration(
+            String url, String content, int requestGeneration, String expectedRole,
+            WebSocket expectedSocket, String message) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role) || socket != expectedSocket) {
+            return false;
+        }
+        cacheM3u8Content(url, content);
+        return expectedSocket.send(message);
+    }
+
+    private synchronized boolean cacheRealUrlAndSendForGeneration(
+            String origin, String real, int requestGeneration, String expectedRole,
+            WebSocket expectedSocket, String message) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role) || socket != expectedSocket) {
+            return false;
+        }
+        realUrlCache.put(origin, real);
+        return expectedSocket.send(message);
+    }
+
     private synchronized void cacheM3u8Content(String url, String content) {
         long now = android.os.SystemClock.elapsedRealtime();
         // Drop abandoned playlist entries so changing live-playlist URLs cannot
@@ -2052,15 +2077,15 @@ public class MainActivity extends Activity {
                 // result after leaving, reconnecting, or joining another room.
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
-                if (!cacheM3u8ContentForGeneration(
-                        m3u8Url, content, requestGeneration, "master")) return;
                 JSONObject data = new JSONObject();
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
                 JSONObject message = new JSONObject();
                 message.put("method", "m3u8_resp");
                 message.put("data", data);
-                requestSocket.send(message.toString());
+                if (!cacheM3u8ContentAndSendForGeneration(
+                        m3u8Url, content, requestGeneration, "master",
+                        requestSocket, message.toString())) return;
             } catch (Exception e) {
                 if (requestGeneration == socketGeneration && socket == requestSocket
                         && !leavingRoom && "master".equals(role)) {
@@ -2101,15 +2126,15 @@ public class MainActivity extends Activity {
                 if (resolved == null) throw new IllegalStateException("播放列表中没有对应分片");
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
-                if (!cacheM3u8ContentAndRealUrlForGeneration(
-                        m3u8Url, content, origin, resolved, requestGeneration, "master")) return;
                 JSONObject data = new JSONObject();
                 data.put("origin", origin);
                 data.put("real", resolved);
                 JSONObject message = new JSONObject();
                 message.put("method", "url_resp");
                 message.put("data", data);
-                requestSocket.send(message.toString());
+                if (!cacheRealUrlAndSendForGeneration(
+                        origin, resolved, requestGeneration, "master",
+                        requestSocket, message.toString())) return;
             } catch (Exception e) {
                 if (requestGeneration == socketGeneration && socket == requestSocket
                         && !leavingRoom && "master".equals(role)) {
