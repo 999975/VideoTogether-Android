@@ -1114,7 +1114,11 @@ public class MainActivity extends Activity {
                 }
             }
             @Override public void onPlaybackStateChanged(int state) {
-                if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
+                if (state == Player.STATE_BUFFERING) {
+                    status.setText(networkWasLost
+                            ? "网络连接已断开，等待网络恢复…"
+                            : "正在缓冲视频…");
+                }
                 else if (state == Player.STATE_READY) {
                     playbackRetryAttempts = 0;
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
