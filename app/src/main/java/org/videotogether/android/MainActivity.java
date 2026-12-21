@@ -60,6 +60,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
@@ -98,39 +102,59 @@ public class MainActivity extends Activity {
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private TextView status, cacheInfo, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
     private final AtomicLong cacheHitBytes = new AtomicLong();
+    // Cache index scans can be expensive on large HLS sessions; keep them off the UI thread.
+    private final ExecutorService cacheDiagnosticsExecutor =
+            Executors.newSingleThreadExecutor();
+    private final AtomicBoolean cacheDiagnosticsRunning = new AtomicBoolean(false);
     private final Runnable cacheDiagnosticsUpdater = new Runnable() {
         @Override public void run() {
-            if (cacheInfo != null) {
-                long occupied = 0;
-                int cachedResources = 0;
-                int cachedSpans = 0;
-                int mediaResources = 0;
+            if (cacheInfo != null && cacheDiagnosticsRunning.compareAndSet(false, true)) {
+                final SimpleCache cache = videoCache;
                 try {
-                    if (videoCache != null) {
-                        occupied = videoCache.getCacheSpace();
-                        for (String key : videoCache.getKeys()) {
-                            int spanCount = videoCache.getCachedSpans(key).size();
-                            if (spanCount <= 0) continue;
-                            cachedResources++;
-                            cachedSpans += spanCount;
-                            String resourcePath = Uri.parse(key).getPath();
-                            if (resourcePath != null) {
-                                String lowerPath = resourcePath.toLowerCase(java.util.Locale.US);
-                                if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")
-                                        || lowerPath.endsWith(".aac") || lowerPath.endsWith(".mp4")) {
-                                    mediaResources++;
+                    cacheDiagnosticsExecutor.execute(() -> {
+                        long occupied = 0;
+                        int cachedResources = 0;
+                        int cachedSpans = 0;
+                        int mediaResources = 0;
+                        try {
+                            if (cache != null) {
+                                occupied = cache.getCacheSpace();
+                                for (String key : cache.getKeys()) {
+                                    int spanCount = cache.getCachedSpans(key).size();
+                                    if (spanCount <= 0) continue;
+                                    cachedResources++;
+                                    cachedSpans += spanCount;
+                                    String resourcePath = Uri.parse(key).getPath();
+                                    if (resourcePath != null) {
+                                        String lowerPath = resourcePath.toLowerCase(java.util.Locale.US);
+                                        if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")
+                                                || lowerPath.endsWith(".aac") || lowerPath.endsWith(".mp4")) {
+                                            mediaResources++;
+                                        }
+                                    }
                                 }
                             }
+                        } catch (Exception e) {
+                            android.util.Log.w("VideoTogether", "Unable to inspect cache contents", e);
                         }
-                    }
-                } catch (Exception e) {
-                    android.util.Log.w("VideoTogether", "Unable to inspect cache contents", e);
+                        final long occupiedBytes = occupied;
+                        final int resources = cachedResources;
+                        final int spans = cachedSpans;
+                        final int media = mediaResources;
+                        final long hits = cacheHitBytes.get();
+                        handler.post(() -> {
+                            if (cacheInfo != null && !isFinishing() && !isDestroyed()) {
+                                cacheInfo.setText(String.format(java.util.Locale.US,
+                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                                        occupiedBytes / 1048576.0, hits / 1048576.0,
+                                        resources, media, spans));
+                            }
+                        });
+                        cacheDiagnosticsRunning.set(false);
+                    });
+                } catch (RejectedExecutionException rejected) {
+                    cacheDiagnosticsRunning.set(false);
                 }
-                long hits = cacheHitBytes.get();
-                cacheInfo.setText(String.format(java.util.Locale.US,
-                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
-                        occupied / 1048576.0, hits / 1048576.0,
-                        cachedResources, mediaResources, cachedSpans));
             }
             handler.postDelayed(this, 2000L);
         }
@@ -2477,6 +2501,8 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(memberHeartbeat);
         handler.removeCallbacks(networkSpeedUpdater);
         handler.removeCallbacks(cacheDiagnosticsUpdater);
+        cacheInfo = null;
+        cacheDiagnosticsExecutor.shutdownNow();
         if (connectivityManager != null && networkCallback != null) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
