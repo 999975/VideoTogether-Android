@@ -1,15 +1,15 @@
 package org.videotogether.android;
 
 /**
- * Confirms a changed room media URL across multiple spaced room snapshots.
+ * Confirms a changed room media URL across two spaced room snapshots.
  *
  * VideoTogether browser hosts can report a transient video element while a
  * page contains multiple players. A member should not replace an already
  * loaded item after a single changed URL.
  */
 final class RoomMediaSourceGate {
-    static final int REQUIRED_CONSECUTIVE_UPDATES = 3;
-    static final long MIN_UPDATE_INTERVAL_MS = 750L;
+    static final int REQUIRED_CONSECUTIVE_UPDATES = 2;
+    static final long MIN_UPDATE_INTERVAL_MS = 250L;
     static final long MAX_UPDATE_GAP_MS = 5000L;
 
     private String candidateUrl = "";
