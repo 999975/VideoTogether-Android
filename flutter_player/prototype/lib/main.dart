@@ -220,7 +220,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _applyWebRemotePlayback(VideoTogetherRoomState state) async {
     final uri = Uri.tryParse(state.videoUrl);
-    if (uri == null) return;
+    if (uri == null) {
+      return;
+    }
     if (_webController == null || _currentUrl != state.videoUrl || !_webMode) {
       final controller = WebViewController();
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -237,7 +239,9 @@ class _PlayerPageState extends State<PlayerPage> {
       });
     }
     final controller = _webController;
-    if (controller == null) return;
+    if (controller == null) {
+      return;
+    }
     final time = state.currentTime.toStringAsFixed(3);
     final rate = state.playbackRate.toStringAsFixed(3);
     final paused = state.paused ? 'true' : 'false';
@@ -617,7 +621,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _session == null ? null : _togglePlayback,
+                                onPressed: _session == null && !_webMode ? null : _togglePlayback,
                                 icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
                                 label: Text(_playing ? '暂停' : '继续'),
                               ),
@@ -625,7 +629,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: _session == null ? null : () => _stop(player),
+                                onPressed: _session == null && !_webMode ? null : () => _stop(player),
                                 icon: const Icon(Icons.stop),
                                 label: const Text('停止'),
                               ),
