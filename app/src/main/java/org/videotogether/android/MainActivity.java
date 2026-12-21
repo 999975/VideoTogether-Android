@@ -161,8 +161,9 @@ public class MainActivity extends Activity {
                     cacheDiagnosticsRunning.set(false);
                 }
             }
-            if (!isFinishing() && !isDestroyed()) {
-                handler.postDelayed(this, 2000L);
+            // A full SimpleCache index walk is diagnostic-only; avoid doing it too often.
+            if (!activityDestroyed.get() && !isFinishing() && !isDestroyed()) {
+                handler.postDelayed(this, 5000L);
             }
         }
     };
@@ -1080,6 +1081,9 @@ public class MainActivity extends Activity {
             videoCache = new SimpleCache(cacheDir,
                     new LeastRecentlyUsedCacheEvictor(200L * 1024L * 1024L),
                     new StandaloneDatabaseProvider(this));
+            // Keep Media3's default cache key (the complete request URI). In particular,
+            // do not strip signed query parameters: different tokens may identify different
+            // content, and normalizing them could serve one user's bytes to another request.
             CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                     .setCache(videoCache)
                     .setUpstreamDataSourceFactory(roomAwareUpstream)
