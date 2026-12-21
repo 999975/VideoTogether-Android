@@ -1682,7 +1682,10 @@ public class MainActivity extends Activity {
             data.put("playbackRate", webMode ? webPlaybackRate : player.getPlaybackParameters().speed);
             data.put("currentTime", webMode ? webCurrentTime : Math.max(0, player.getCurrentPosition()) / 1000.0);
             data.put("paused", webMode ? webPaused : !player.getPlayWhenReady());
-            data.put("url", url);
+            // The URL field is guaranteed to be present in room snapshots.
+            // Prefix webpage sessions here as a fallback if the server drops
+            // optional metadata fields such as videoTitle or m3u8Url.
+            data.put("url", webMode ? "webview:" + url : url);
             data.put("lastUpdateClientTime", System.currentTimeMillis() / 1000.0);
             data.put("duration", player.getDuration() > 0 ? player.getDuration() / 1000.0 : 0);
             data.put("protected", !roomPassword.isEmpty());
@@ -1898,6 +1901,10 @@ public class MainActivity extends Activity {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = data.optString("url", "");
+        if (remoteUrl.startsWith("webview:")) {
+            remoteUrl = remoteUrl.substring("webview:".length());
+            remoteM3u8 = "";
+        }
         // Prefer the explicit marker, while retaining compatibility with older
         // room snapshots that only preserve the videoTitle field.
         String remoteWebUrl = "";
