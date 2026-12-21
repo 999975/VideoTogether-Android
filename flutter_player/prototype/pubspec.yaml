@@ -12,6 +12,7 @@ dependencies:
     sdk: flutter
   yl_player: ^0.3.0-dev.8
   shared_preferences: ^2.5.3
+  webview_flutter: ^4.13.0
 
 dev_dependencies:
   flutter_lints: ^6.0.0
