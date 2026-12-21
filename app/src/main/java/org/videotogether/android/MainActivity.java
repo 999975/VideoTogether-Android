@@ -449,7 +449,12 @@ public class MainActivity extends Activity {
         playerView.setShutterBackgroundColor(Color.BLACK);
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setUseController(true);
+        // Keep the display awake only while video is actively playing.
+        playerView.setKeepScreenOn(false);
         player.addListener(new Player.Listener() {
+            @Override public void onIsPlayingChanged(boolean isPlaying) {
+                playerView.setKeepScreenOn(isPlaying);
+            }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
                 else if (state == Player.STATE_READY) {
