@@ -1800,6 +1800,10 @@ public class MainActivity extends Activity {
         private java.io.InputStream playlistStream;
         private android.net.Uri openedUri;
         private long playlistBytesRemaining = -1;
+        // DataSource.close() may be called while open() is waiting for the host
+        // to relay a playlist. Keep the waiter visible so cancellation is prompt.
+        private volatile CountDownLatch pendingWaiter;
+        private volatile boolean canceled;
 
         RoomRelayDataSource(DataSource upstream) { this.upstream = upstream; }
 
@@ -1808,6 +1812,8 @@ public class MainActivity extends Activity {
         }
 
         @Override public long open(DataSpec dataSpec) throws IOException {
+            canceled = false;
+            pendingWaiter = null;
             String url = dataSpec.uri.toString();
             final int requestGeneration = socketGeneration;
             if ("member".equals(role) && isM3u8Url(url)) {
@@ -1821,6 +1827,10 @@ public class MainActivity extends Activity {
                     if (waitFor == null) {
                         throw new IOException("房间连接已更新，取消旧的 HLS 播放列表请求");
                     }
+                    pendingWaiter = waitFor;
+                    // close() may race with waiter publication. Recheck after
+                    // publishing so a cancellation in that small window wakes it.
+                    if (canceled) waitFor.countDown();
                     try {
                         if (!waitFor.await(12, java.util.concurrent.TimeUnit.SECONDS)) {
                             throw new IOException("等待房主转发 HLS 播放列表超时");
@@ -1829,8 +1839,10 @@ public class MainActivity extends Activity {
                         Thread.currentThread().interrupt();
                         throw new IOException("等待 HLS 播放列表被中断", e);
                     } finally {
+                        pendingWaiter = null;
                         pendingPlaylistRequests.remove(url, waitFor);
                     }
+                    if (canceled) throw new IOException("HLS 播放列表请求已取消");
                     if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
                         throw new IOException("房间已切换，取消旧的 HLS 播放列表请求");
                     }
@@ -1873,6 +1885,9 @@ public class MainActivity extends Activity {
         }
 
         @Override public void close() throws IOException {
+            canceled = true;
+            CountDownLatch waiter = pendingWaiter;
+            if (waiter != null) waiter.countDown();
             if (playlistStream != null) {
                 playlistStream.close();
                 playlistStream = null;
