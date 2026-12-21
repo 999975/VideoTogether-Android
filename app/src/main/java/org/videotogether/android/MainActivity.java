@@ -80,6 +80,7 @@ import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 
 public class MainActivity extends Activity {
+    private String tempUser = "";
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
