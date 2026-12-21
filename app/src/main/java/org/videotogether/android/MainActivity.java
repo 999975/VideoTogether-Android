@@ -2157,6 +2157,8 @@ public class MainActivity extends Activity {
         final CountDownLatch playlistFetchDone = new CountDownLatch(1);
         activePlaylistFetches.put(m3u8Url, playlistFetchDone);
         if (!relayFetchPermits.tryAcquire()) {
+            activePlaylistFetches.remove(m3u8Url, playlistFetchDone);
+            playlistFetchDone.countDown();
             activeRelayRequests.remove(relayRequestKey);
             runOnUiThread(() -> {
                 if (requestGeneration == socketGeneration && !leavingRoom) {
