@@ -1073,7 +1073,13 @@ public class MainActivity extends Activity {
     private void initializePlayer() {
         TransferListener networkTransferListener = new TransferListener() {
             @Override public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
-            @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
+            @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) {
+                String requestUrl = dataSpec.uri.toString();
+                if (isM3u8Url(requestUrl)) {
+                    android.util.Log.i("VT_HLS_DIAG", "manifest_load role=" + role
+                            + " network=" + isNetwork + " url=" + safeDiagnosticUrl(requestUrl));
+                }
+            }
             @Override public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork, int bytesTransferred) {
                 if (isNetwork && bytesTransferred > 0) {
                     networkBytesWindow.addAndGet(bytesTransferred);
@@ -1628,6 +1634,10 @@ public class MainActivity extends Activity {
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
                 if (!requestedUrl.isEmpty() && !content.isEmpty()) {
+                    android.util.Log.i("VT_HLS_DIAG", "playlist_received role=member url="
+                            + safeDiagnosticUrl(requestedUrl) + " bytes="
+                            + content.getBytes(StandardCharsets.UTF_8).length
+                            + " sha256=" + playlistSha256(content));
                     cacheM3u8ContentAndWakeForGeneration(
                             requestedUrl, content, messageGeneration, "member");
                 }
@@ -2182,6 +2192,27 @@ public class MainActivity extends Activity {
         m3u8FetchedAt.put(url, now);
     }
 
+    // Diagnostic-only helpers: never write signed query parameters or fragments to logs.
+    private String safeDiagnosticUrl(String url) {
+        try {
+            return Uri.parse(url).buildUpon().clearQuery().fragment(null).build().toString();
+        } catch (Exception ignored) {
+            return "[invalid-url]";
+        }
+    }
+
+    private String playlistSha256(String content) {
+        try {
+            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(content.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(digest.length * 2);
+            for (byte value : digest) result.append(String.format(java.util.Locale.US, "%02x", value & 0xff));
+            return result.toString();
+        } catch (Exception ignored) {
+            return "unavailable";
+        }
+    }
+
     private boolean isM3u8Url(String url) {
         if (url == null || url.isEmpty()) return false;
         try {
@@ -2289,6 +2320,11 @@ public class MainActivity extends Activity {
                 JSONObject data = new JSONObject();
                 content = resolveHlsUriAttributes(content, effectivePlaylistUrl);
                 content = resolveHlsPlaylistUris(content, effectivePlaylistUrl);
+                android.util.Log.i("VT_HLS_DIAG", "playlist_sent role=master url="
+                        + safeDiagnosticUrl(m3u8Url) + " effective="
+                        + safeDiagnosticUrl(effectivePlaylistUrl) + " bytes="
+                        + content.getBytes(StandardCharsets.UTF_8).length
+                        + " sha256=" + playlistSha256(content));
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
                 JSONObject message = new JSONObject();
