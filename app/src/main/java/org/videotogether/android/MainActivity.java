@@ -1752,7 +1752,7 @@ public class MainActivity extends Activity {
                     long serverStateAgeMs = serverClockSynced && updateServerTime > 0
                             ? Math.max(0, Math.min(60000, (long) ((estimatedServerNow - updateServerTime) * 1000)))
                             : -1;
-                    android.util.Log.i("VT_ROOM_SYNC", "room_state_delivery role=member method="
+                    logRoomSyncDiagnostic("room_state_delivery role=member method="
                             + method
                             + " receive_to_ui_ms="
                             + (android.os.SystemClock.elapsedRealtime() - roomStateReceivedElapsedMs)
@@ -1853,13 +1853,13 @@ public class MainActivity extends Activity {
             boolean confirmed = memberMediaSourceGate.shouldApply(
                     remoteUrl, currentPlayerUrl, nowElapsedMs);
             if (!confirmed) {
-                android.util.Log.i("VT_ROOM_SYNC", "media_candidate role=member confirmations="
+                logRoomSyncDiagnostic("media_candidate role=member confirmations="
                         + memberMediaSourceGate.getConsecutiveUpdates()
                         + " url=" + safeDiagnosticUrl(remoteUrl)
                         + " current=" + safeDiagnosticUrl(currentPlayerUrl));
                 mediaChanged = false;
             } else {
-                android.util.Log.i("VT_ROOM_SYNC", "media_switch_confirmed role=member url="
+                logRoomSyncDiagnostic("media_switch_confirmed role=member url="
                         + safeDiagnosticUrl(remoteUrl)
                         + " previous=" + safeDiagnosticUrl(currentPlayerUrl));
             }
@@ -1868,7 +1868,7 @@ public class MainActivity extends Activity {
             memberMediaSourceGate.reset();
         }
         boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
-        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member initial_snapshot="
+        logRoomSyncDiagnostic("room_media_sync role=member initial_snapshot="
                 + initialRoomSnapshot + " url_field="
                 + safeDiagnosticUrl(data.optString("url", ""))
                 + " m3u8_field=" + safeDiagnosticUrl(data.optString("m3u8Url", ""))
@@ -1927,7 +1927,7 @@ public class MainActivity extends Activity {
                 || (!mediaChangePending && syncPlayerState == Player.STATE_READY
                 && (memberAhead || memberBehind));
         if (mediaChanged || memberAhead || memberBehind) {
-            android.util.Log.i("VT_ROOM_SYNC", "room_position_sync role=member media="
+            logRoomSyncDiagnostic("room_position_sync role=member media="
                     + safeDiagnosticUrl(remoteUrl)
                     + " target_ms=" + target
                     + " actual_ms=" + player.getCurrentPosition()
@@ -2338,6 +2338,19 @@ public class MainActivity extends Activity {
             }
         }
         android.util.Log.i("VT_HLS_DIAG", message);
+    }
+
+    // Keep room-sync diagnostics in the same in-app copy buffer while retaining
+    // the dedicated Logcat tag for detailed timing analysis.
+    private void logRoomSyncDiagnostic(String message) {
+        String entry = System.currentTimeMillis() + " " + message;
+        synchronized (hlsDiagnosticEntries) {
+            hlsDiagnosticEntries.addLast(entry);
+            while (hlsDiagnosticEntries.size() > MAX_HLS_DIAGNOSTIC_ENTRIES) {
+                hlsDiagnosticEntries.removeFirst();
+            }
+        }
+        android.util.Log.i("VT_ROOM_SYNC", message);
     }
 
     private void copyHlsDiagnostics() {
