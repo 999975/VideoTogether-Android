@@ -44,3 +44,5 @@ jobs:
 # Rebuild after moving the fullscreen room sync indicator to the right.
 
 # Rebuild after vertically centering the fullscreen room sync indicator on the right.
+
+# Build trigger: keep screen awake while the app is foregrounded.
