@@ -102,12 +102,35 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (cacheInfo != null) {
                 long occupied = 0;
-                try { if (videoCache != null) occupied = videoCache.getCacheSpace(); }
-                catch (Exception e) { android.util.Log.w("VideoTogether", "Unable to read cache space", e); }
+                int cachedResources = 0;
+                int cachedSpans = 0;
+                int mediaResources = 0;
+                try {
+                    if (videoCache != null) {
+                        occupied = videoCache.getCacheSpace();
+                        for (String key : videoCache.getKeys()) {
+                            int spanCount = videoCache.getCachedSpans(key).size();
+                            if (spanCount <= 0) continue;
+                            cachedResources++;
+                            cachedSpans += spanCount;
+                            String resourcePath = Uri.parse(key).getPath();
+                            if (resourcePath != null) {
+                                String lowerPath = resourcePath.toLowerCase(java.util.Locale.US);
+                                if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")
+                                        || lowerPath.endsWith(".aac") || lowerPath.endsWith(".mp4")) {
+                                    mediaResources++;
+                                }
+                            }
+                        }
+                    }
+                } catch (Exception e) {
+                    android.util.Log.w("VideoTogether", "Unable to inspect cache contents", e);
+                }
                 long hits = cacheHitBytes.get();
                 cacheInfo.setText(String.format(java.util.Locale.US,
-                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB",
-                        occupied / 1048576.0, hits / 1048576.0));
+                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                        occupied / 1048576.0, hits / 1048576.0,
+                        cachedResources, mediaResources, cachedSpans));
             }
             handler.postDelayed(this, 2000L);
         }
