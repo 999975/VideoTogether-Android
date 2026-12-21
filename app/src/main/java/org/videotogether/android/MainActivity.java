@@ -996,10 +996,6 @@ public class MainActivity extends Activity {
     }
 
     private void initializePlayer() {
-        File cacheDir = new File(getCacheDir(), "video_prefetch");
-        videoCache = new SimpleCache(cacheDir,
-                new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
-                new StandaloneDatabaseProvider(this));
         TransferListener networkTransferListener = new TransferListener() {
             @Override public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
             @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
@@ -1017,17 +1013,33 @@ public class MainActivity extends Activity {
         DataSource.Factory upstream = new DefaultDataSource.Factory(this, httpDataSourceFactory)
                 .setTransferListener(networkTransferListener);
         DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(new RelayRoutingDataSource(upstream.createDataSource()));
-        CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
-                .setCache(videoCache)
-                .setUpstreamDataSourceFactory(roomAwareUpstream)
-                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
-        // Never serve HLS playlists from the byte cache: live playlists must be
-        // refreshed, while media segments and ordinary files remain cacheable.
-        DataSource.Factory hlsAwareCacheFactory =
-                () -> new HlsAwareCacheDataSource(cacheFactory, roomAwareUpstream);
+        DataSource.Factory playbackDataSourceFactory = roomAwareUpstream;
+        try {
+            File cacheDir = new File(getCacheDir(), "video_prefetch");
+            videoCache = new SimpleCache(cacheDir,
+                    new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
+                    new StandaloneDatabaseProvider(this));
+            CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
+                    .setCache(videoCache)
+                    .setUpstreamDataSourceFactory(roomAwareUpstream)
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+            // Never serve HLS playlists from the byte cache: live playlists must be
+            // refreshed, while media segments and ordinary files remain cacheable.
+            playbackDataSourceFactory =
+                    () -> new HlsAwareCacheDataSource(cacheFactory, roomAwareUpstream);
+        } catch (Exception cacheInitError) {
+            // A damaged/unavailable cache must not prevent playback from starting.
+            if (videoCache != null) {
+                try { videoCache.release(); } catch (Exception ignored) { }
+                videoCache = null;
+            }
+            status.setText("缓存暂不可用，已切换为网络直读播放。");
+            android.util.Log.w("VideoTogether", "Cache initialization failed; using upstream playback",
+                    cacheInitError);
+        }
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(20000, 60000, 2000, 5000).build();
-        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(hlsAwareCacheFactory)
+        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(playbackDataSourceFactory)
                 .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5));
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(mediaSourceFactory)
