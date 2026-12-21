@@ -1593,7 +1593,8 @@ public class MainActivity extends Activity {
                 && player.getCurrentMediaItem().localConfiguration != null) {
             currentPlayerUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
         }
-        if (!remoteUrl.equals(currentPlayerUrl)) {
+        boolean mediaChanged = !remoteUrl.equals(currentPlayerUrl);
+        if (mediaChanged) {
             // A room update may replace the failed item while its network retry
             // is still queued. Cancel that retry so it cannot prepare the old
             // room item over the newly synchronized media.
@@ -1624,11 +1625,18 @@ public class MainActivity extends Activity {
                     data.optDouble("playbackRate", 1.0)));
         }
         long target = (long) (roomPosition * 1000);
-        if (Math.abs(player.getCurrentPosition() - target) > 1800) {
+        long driftMs = Math.abs(player.getCurrentPosition() - target);
+        // Always apply the initial host position when a new item is loaded.
+        // For an existing item, wait until playback is ready and tolerate
+        // small timing differences to avoid repeated seeks on each heartbeat.
+        if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY && driftMs > 2500)) {
             player.seekTo(Math.max(0, target));
         }
         float speed = (float) data.optDouble("playbackRate", 1.0);
-        if (speed >= 0.25f && speed <= 4.0f) player.setPlaybackSpeed(speed);
+        if (speed >= 0.25f && speed <= 4.0f
+                && Math.abs(player.getPlaybackParameters().speed - speed) > 0.02f) {
+            player.setPlaybackSpeed(speed);
+        }
         if (paused) player.pause(); else player.play();
         status.setText("已同步房间：" + roomName + "（成员）");
     }
