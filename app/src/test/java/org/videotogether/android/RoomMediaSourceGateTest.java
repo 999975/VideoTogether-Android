@@ -5,15 +5,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class RoomMediaSourceGateTest {
-    @Test public void requiresThreeConsistentRoomUpdatesBeforeSwitching() {
+    @Test public void requiresTwoConsistentRoomUpdatesBeforeSwitching() {
         RoomMediaSourceGate gate = new RoomMediaSourceGate();
 
         assertFalse(gate.shouldApply("https://example.com/episode-b.m3u8",
                 "https://example.com/episode-a.m3u8", 1000L));
-        assertFalse(gate.shouldApply("https://example.com/episode-b.m3u8",
-                "https://example.com/episode-a.m3u8", 3000L));
         assertTrue(gate.shouldApply("https://example.com/episode-b.m3u8",
-                "https://example.com/episode-a.m3u8", 5000L));
+                "https://example.com/episode-a.m3u8", 1250L));
         assertEquals("", gate.getCandidateUrl());
         assertEquals(0, gate.getConsecutiveUpdates());
     }
@@ -22,8 +20,8 @@ public class RoomMediaSourceGateTest {
         RoomMediaSourceGate gate = new RoomMediaSourceGate();
 
         assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 1000L));
-        assertFalse(gate.shouldApply("https://example.com/c.m3u8", "https://example.com/a.m3u8", 3000L));
-        assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 5000L));
+        assertFalse(gate.shouldApply("https://example.com/c.m3u8", "https://example.com/a.m3u8", 1250L));
+        assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 1500L));
         assertEquals(1, gate.getConsecutiveUpdates());
     }
 
@@ -31,7 +29,7 @@ public class RoomMediaSourceGateTest {
         RoomMediaSourceGate gate = new RoomMediaSourceGate();
 
         assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 1000L));
-        assertTrue(gate.shouldApply("https://example.com/a.m3u8", "https://example.com/a.m3u8", 3000L));
+        assertTrue(gate.shouldApply("https://example.com/a.m3u8", "https://example.com/a.m3u8", 1250L));
         assertEquals("", gate.getCandidateUrl());
         assertEquals(0, gate.getConsecutiveUpdates());
     }
@@ -56,10 +54,10 @@ public class RoomMediaSourceGateTest {
         RoomMediaSourceGate gate = new RoomMediaSourceGate();
 
         assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 1000L));
-        assertFalse(gate.shouldApply("", "https://example.com/a.m3u8", 3000L));
+        assertFalse(gate.shouldApply("", "https://example.com/a.m3u8", 1250L));
         assertEquals("", gate.getCandidateUrl());
 
-        assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 5000L));
+        assertFalse(gate.shouldApply("https://example.com/b.m3u8", "https://example.com/a.m3u8", 1500L));
         gate.reset();
         assertEquals("", gate.getCandidateUrl());
     }
