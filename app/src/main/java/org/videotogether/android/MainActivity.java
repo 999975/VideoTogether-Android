@@ -1422,6 +1422,25 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Send a message only through the exact room session that produced the
+    // work item. The monitor is shared with session-generation transitions.
+    private synchronized boolean sendMessageForGeneration(
+            String method, JSONObject data, int expectedGeneration, String expectedRole) {
+        if (expectedGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role) || socket == null) {
+            return false;
+        }
+        try {
+            JSONObject msg = new JSONObject();
+            msg.put("method", method);
+            msg.put("data", data);
+            return socket.send(msg.toString());
+        } catch (Exception e) {
+            status.setText("发送房间消息失败：" + e.getMessage());
+            return false;
+        }
+    }
+
     private void sendRoomState() {
         if (socket == null || !"master".equals(role) || player == null) return;
         try {
@@ -1578,7 +1597,7 @@ public class MainActivity extends Activity {
                 updateRoomInfo(count);
                 if ("member".equals(role)) {
                     memberRoomUrl = stateData.optString("url", memberRoomUrl);
-                    applyRemoteState(stateData);
+                    applyRemoteState(stateData, messageGeneration);
                     if ("/room/join".equals(method)) {
                         handler.removeCallbacks(memberHeartbeat);
                         sendMemberStatus();
@@ -1647,13 +1666,15 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void applyRemoteState(JSONObject data) {
+    private void applyRemoteState(JSONObject data, int messageGeneration) {
+        if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
         if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
             lastRequestedM3u8Url = remoteUrl;
-            sendMessage("m3u8_req", jsonData("m3u8Url", remoteUrl));
+            sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
+                    messageGeneration, "member");
         }
         // Compare against the actual player item, not the text field: the
         // field may contain a saved URL even though no media is prepared yet.
