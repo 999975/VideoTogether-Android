@@ -1967,6 +1967,13 @@ public class MainActivity extends Activity {
         if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
             return null;
         }
+        // Close the race between the caller's initial cache lookup and waiter
+        // registration: a host response may have populated the cache in between.
+        // Return an already-open latch so the caller immediately re-reads it.
+        String cachedContent = getFreshM3u8Content(url);
+        if (cachedContent != null && !cachedContent.isEmpty()) {
+            return new CountDownLatch(0);
+        }
         CountDownLatch latch = new CountDownLatch(1);
         CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
         if (existing != null) return existing;
