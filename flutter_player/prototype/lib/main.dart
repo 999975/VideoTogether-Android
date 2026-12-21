@@ -228,15 +228,19 @@ class _PlayerPageState extends State<PlayerPage> {
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.setBackgroundColor(const Color(0xFF000000));
       await controller.loadRequest(uri);
-      if (!mounted) return;
+      if (!mounted) {
+        return;
+      }
       _webController = controller;
       _webMode = true;
       _session = null;
       _currentUrl = state.videoUrl;
-      if (mounted) setState(() {
-        _url.text = state.videoUrl;
-        _status = '已打开房主网页，正在等待视频控件';
-      });
+      if (mounted) {
+        setState(() {
+          _url.text = state.videoUrl;
+          _status = '已打开房主网页，正在等待视频控件';
+        });
+      }
     }
     final controller = _webController;
     if (controller == null) {
@@ -247,12 +251,14 @@ class _PlayerPageState extends State<PlayerPage> {
     final paused = state.paused ? 'true' : 'false';
     final script = "(()=>{const v=document.querySelector('video');if(!v)return false;try{v.playbackRate=$rate;if(Math.abs((v.currentTime||0)-$time)>1.8)v.currentTime=$time;if($paused){v.pause();}else{const p=v.play();if(p&&p.catch)p.catch(()=>{});}return true;}catch(e){return false;}})()";
     final applied = await controller.runJavaScriptReturningResult(script);
-    if (mounted) setState(() {
-      _playing = !state.paused;
-      _status = applied.toString() == 'true'
-          ? '已同步网页视频状态'
-          : '网页已打开，但暂未找到可控制的视频元素';
-    });
+    if (mounted) {
+      setState(() {
+        _playing = !state.paused;
+        _status = applied.toString() == 'true'
+            ? '已同步网页视频状态'
+            : '网页已打开，但暂未找到可控制的视频元素';
+      });
+    }
   }
 
   Future<void> _load(YlPlayerController player) async {
