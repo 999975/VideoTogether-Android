@@ -1901,14 +1901,13 @@ public class MainActivity extends Activity {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = data.optString("url", "");
-        if (remoteUrl.startsWith("webview:")) {
-            remoteUrl = remoteUrl.substring("webview:".length());
-            remoteM3u8 = "";
-        }
-        // Prefer the explicit marker, while retaining compatibility with older
-        // room snapshots that only preserve the videoTitle field.
+        // The canonical room URL is the most reliable marker because it is
+        // always included in room snapshots.
         String remoteWebUrl = "";
-        if (remoteM3u8.startsWith("webview:")) {
+        if (remoteUrl.startsWith("webview:")) {
+            remoteWebUrl = remoteUrl.substring("webview:".length());
+            remoteUrl = remoteWebUrl;
+        } else if (remoteM3u8.startsWith("webview:")) {
             remoteWebUrl = remoteM3u8.substring("webview:".length());
         } else if ("VideoTogether WebView".equals(data.optString("videoTitle", ""))) {
             remoteWebUrl = remoteUrl;
