@@ -23,8 +23,11 @@ import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.media3.common.C;
+import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
@@ -84,7 +87,9 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed;
+    private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
+    private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
+    private float videoFrameRate = -1f;
     private final AtomicLong networkBytesWindow = new AtomicLong();
     private final Runnable networkSpeedUpdater = new Runnable() {
         private long lastSampleMs = android.os.SystemClock.elapsedRealtime();
@@ -299,6 +304,7 @@ public class MainActivity extends Activity {
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) (visibility) -> {
             playerControllerVisible = visibility == View.VISIBLE;
             updateFullscreenNetworkSpeedVisibility();
+            updatePlaybackInfoVisibility();
             updateFullscreenAspectButtonVisibility();
             if (!touchLocked) updateTouchLockButtonVisibility();
         });
@@ -333,6 +339,24 @@ public class MainActivity extends Activity {
         speedParams.setMargins(0, dp(14), dp(14), 0);
         playerContainer.addView(fullscreenNetworkSpeed, speedParams);
         fullscreenNetworkSpeed.setVisibility(View.GONE);
+
+        playbackInfo = new TextView(this);
+        playbackInfo.setText("分辨率 --  ·  码率 --  ·  帧率 --");
+        playbackInfo.setTextColor(Color.WHITE);
+        playbackInfo.setTextSize(12);
+        playbackInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        playbackInfo.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable infoBackground = new GradientDrawable();
+        infoBackground.setColor(0x99000000);
+        infoBackground.setCornerRadius(dp(12));
+        playbackInfo.setBackground(infoBackground);
+        playbackInfo.setClickable(false);
+        FrameLayout.LayoutParams infoParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        infoParams.setMargins(dp(14), 0, dp(14), dp(76));
+        playerContainer.addView(playbackInfo, infoParams);
+        playbackInfo.setVisibility(View.GONE);
 
         fullscreenAspectButton = new TextView(this);
         fullscreenAspectButton.setTextColor(Color.WHITE);
@@ -963,6 +987,16 @@ public class MainActivity extends Activity {
             @Override public void onIsPlayingChanged(boolean isPlaying) {
                 playerView.setKeepScreenOn(isPlaying);
             }
+            @Override public void onTracksChanged(Tracks tracks) {
+                updateVideoTrackInfo(tracks);
+            }
+            @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize videoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoWidth = videoSize.width;
+                    videoHeight = videoSize.height;
+                    updatePlaybackInfoText();
+                }
+            }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
                 else if (state == Player.STATE_READY) {
@@ -980,6 +1014,48 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void updateVideoTrackInfo(Tracks tracks) {
+        videoBitrate = -1;
+        videoFrameRate = -1f;
+        for (Tracks.Group group : tracks.getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_VIDEO) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSelected(i)) continue;
+                Format format = group.getTrackFormat(i);
+                if (format.width > 0 && format.height > 0) {
+                    videoWidth = format.width;
+                    videoHeight = format.height;
+                }
+                videoBitrate = format.averageBitrate > 0
+                        ? format.averageBitrate : format.peakBitrate;
+                if (format.frameRate > 0) videoFrameRate = format.frameRate;
+                break;
+            }
+            if (videoBitrate > 0 || videoWidth > 0 || videoFrameRate > 0) break;
+        }
+        updatePlaybackInfoText();
+    }
+
+    private void updatePlaybackInfoText() {
+        if (playbackInfo == null) return;
+        String resolution = videoWidth > 0 && videoHeight > 0
+                ? videoWidth + "×" + videoHeight : "--";
+        String bitrate = videoBitrate > 0
+                ? (videoBitrate >= 1000000
+                    ? String.format(java.util.Locale.US, "%.2f Mbps", videoBitrate / 1000000.0)
+                    : String.format(java.util.Locale.US, "%.0f Kbps", videoBitrate / 1000.0))
+                : "--";
+        String fps = videoFrameRate > 0
+                ? String.format(java.util.Locale.US, "%.0f FPS", videoFrameRate) : "--";
+        playbackInfo.setText("分辨率 " + resolution + "  ·  码率 " + bitrate + "  ·  帧率 " + fps);
+    }
+
+    private void updatePlaybackInfoVisibility() {
+        if (playbackInfo == null) return;
+        playbackInfo.setVisibility(playerControllerVisible && player != null
+                && player.getCurrentMediaItem() != null ? View.VISIBLE : View.GONE);
+    }
+
     private void startVideo() {
         String url = urlInput.getText().toString().trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
@@ -988,6 +1064,12 @@ public class MainActivity extends Activity {
         }
         getPreferences(MODE_PRIVATE).edit().putString("last_video_url", url).apply();
         retryButton.setVisibility(View.GONE);
+        videoWidth = 0;
+        videoHeight = 0;
+        videoBitrate = -1;
+        videoFrameRate = -1f;
+        updatePlaybackInfoText();
+        updatePlaybackInfoVisibility();
         player.setMediaItem(MediaItem.fromUri(url));
         player.prepare();
         player.play();
