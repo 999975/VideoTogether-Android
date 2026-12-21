@@ -95,6 +95,9 @@ public class MainActivity extends Activity {
     private Runnable playbackRetryTask;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
+    // Track the current default network so a delayed onLost() from the old
+    // network cannot mark a newly connected Wi-Fi/mobile network as offline.
+    private volatile Network playbackNetwork;
     private boolean networkWasLost = false;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
@@ -477,6 +480,11 @@ public class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onLost(Network network) {
                 handler.post(() -> {
+                    // Default-network callbacks can arrive late during Wi-Fi/mobile
+                    // handover. Ignore loss notifications for a network that is
+                    // no longer the active default network.
+                    if (playbackNetwork != null && !playbackNetwork.equals(network)) return;
+                    playbackNetwork = null;
                     networkWasLost = true;
                     if (status != null) status.setText("网络连接已断开，等待网络恢复…");
                 });
@@ -484,6 +492,7 @@ public class MainActivity extends Activity {
 
             @Override public void onAvailable(Network network) {
                 handler.post(() -> {
+                    playbackNetwork = network;
                     if (networkWasLost && status != null) {
                         status.setText("网络已连接，正在确认互联网可用性…");
                     }
@@ -498,6 +507,8 @@ public class MainActivity extends Activity {
                     return;
                 }
                 handler.post(() -> {
+                    // Only the validated current default network may resume playback.
+                    if (playbackNetwork == null || !playbackNetwork.equals(network)) return;
                     if (!networkWasLost) return;
                     networkWasLost = false;
                     // onAvailable() can precede actual internet access. Resume the
@@ -2533,6 +2544,7 @@ public class MainActivity extends Activity {
             }
             networkCallback = null;
         }
+        playbackNetwork = null;
         if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
