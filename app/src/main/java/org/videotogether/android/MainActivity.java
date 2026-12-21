@@ -88,6 +88,8 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
+    private int playbackRetryAttempts = 0;
+    private Runnable playbackRetryTask;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
@@ -1053,6 +1055,9 @@ public class MainActivity extends Activity {
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) status.setText("正在缓冲视频…");
                 else if (state == Player.STATE_READY) {
+                    playbackRetryAttempts = 0;
+                    if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+                    playbackRetryTask = null;
                     retryButton.setVisibility(View.GONE);
                     status.setText("播放就绪；自动预缓存已启用（上限 512 MB）。");
                 }
@@ -1062,7 +1067,29 @@ public class MainActivity extends Activity {
                 retryButton.setVisibility(View.VISIBLE);
                 status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                         (error.getMessage() == null ? "未知错误" : error.getMessage()) +
-                        "。请检查直链、网络或中继设置后重试。");
+                        "。正在检查是否可以自动恢复…");
+                // Retry transient Media3 I/O failures a limited number of times.
+                // Keep the current position and play/pause intent; never loop forever.
+                boolean isIoError = error.errorCode >= 2000 && error.errorCode < 3000;
+                if (isIoError && playbackRetryAttempts < 2 && player != null) {
+                    final long resumePosition = Math.max(0, player.getCurrentPosition());
+                    final boolean resumePlayback = player.getPlayWhenReady();
+                    final int attempt = ++playbackRetryAttempts;
+                    if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+                    playbackRetryTask = () -> {
+                        playbackRetryTask = null;
+                        if (player == null || player.getCurrentMediaItem() == null) return;
+                        status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
+                        player.seekTo(resumePosition);
+                        player.prepare();
+                        if (resumePlayback) player.play(); else player.pause();
+                    };
+                    handler.postDelayed(playbackRetryTask, attempt * 2000L);
+                } else {
+                    status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
+                            (error.getMessage() == null ? "未知错误" : error.getMessage()) +
+                            "。请检查直链、网络或中继设置后手动重试。");
+                }
             }
         });
     }
@@ -1125,6 +1152,9 @@ public class MainActivity extends Activity {
             return;
         }
         getPreferences(MODE_PRIVATE).edit().putString("last_video_url", url).apply();
+        if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+        playbackRetryTask = null;
+        playbackRetryAttempts = 0;
         retryButton.setVisibility(View.GONE);
         videoWidth = 0;
         videoHeight = 0;
@@ -1869,6 +1899,8 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         handler.removeCallbacks(networkSpeedUpdater);
+        if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+        playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
         if (videoCache != null) { videoCache.release(); videoCache = null; }
