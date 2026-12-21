@@ -4,15 +4,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#10145C" android:pathData="M0,0h108v108h-108z"/>
-    <path android:fillColor="#2026A8" android:pathData="M8,54a46,46 0,1 0,92 0a46,46 0,1 0,-92 0"/>
-    <path android:fillColor="#00000000" android:strokeColor="#667BFF" android:strokeWidth="2.2" android:pathData="M8,54a46,46 0,1 0,92 0a46,46 0,1 0,-92 0"/>
-    <path android:fillColor="#F6F2FF" android:pathData="M24,37 L29,14 L47,30 L61,28 L79,12 L84,39 L73,49 L34,49 Z"/>
-    <path android:fillColor="#FF8FCB" android:pathData="M29,19 L34,36 L43,31 Z M78,18 L75,36 L66,31 Z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M23,74 C18,57 28,43 43,39 C57,35 73,42 78,56 C82,69 73,78 61,79 C49,80 43,71 47,63 C51,55 63,55 68,61 C66,49 51,46 41,53 C31,60 34,72 43,79 C54,88 72,85 81,74 C77,91 60,99 43,92 C31,87 25,81 23,74 Z"/>
-    <path android:fillColor="#B7A5FF" android:pathData="M28,75 C34,88 48,93 61,88 C71,84 78,75 80,65 C84,80 72,94 58,97 C43,100 30,91 28,75 Z"/>
-    <path android:fillColor="#DDF5FF" android:pathData="M42,34 L42,74 C42,79 47,82 52,79 L80,61 C84,58 84,52 80,49 L52,30 C47,27 42,29 42,34 Z"/>
-    <path android:fillColor="#8B8BFF" android:pathData="M48,37 L48,71 L74,54 Z"/>
-    <path android:fillColor="#FFB6C9" android:pathData="M68,77 C63,71 54,76 57,83 C59,87 64,90 68,93 C72,90 78,86 79,82 C80,75 72,72 68,77 Z"/>
-    <path android:fillColor="#D7F5FF" android:pathData="M15,51a3,3 0,1 0,6 0a3,3 0,1 0,-6 0 M87,38a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"/>
+    <path android:fillColor="#28116F" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#7139D9" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#A95BFA" android:pathData="M0,0h54v108h-54z"/>
+    <path android:fillColor="#4930C9" android:pathData="M54,0h54v108h-54z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M13,42 C13,18 20,7 31,9 C40,11 43,24 46,29 C53,24 61,22 68,27 C74,17 80,9 88,13 C98,18 98,32 95,44 C101,57 98,76 87,87 C77,98 62,101 48,98 C31,97 17,84 12,68 C9,58 10,49 13,42 Z"/>
+    <path android:fillColor="#D9CCFF" android:pathData="M17,39 C18,20 23,12 30,13 C36,14 39,24 41,34 C32,31 24,33 17,39 Z M72,32 C78,17 83,13 88,17 C94,21 94,31 92,39 C85,33 79,31 72,32 Z"/>
+    <path android:fillColor="#F5F0FF" android:pathData="M18,49 C27,32 42,28 53,34 C62,27 79,31 90,46 C83,42 78,44 72,48 C65,40 56,42 50,49 C42,41 30,44 18,56 Z"/>
+    <path android:fillColor="#E8DFFF" android:pathData="M17,60 C28,46 36,49 43,57 C49,48 58,48 65,56 C72,46 82,48 92,60 C82,58 77,63 72,69 C65,61 57,63 51,71 C43,62 34,64 27,73 C23,67 20,64 17,60 Z"/>
+    <path android:fillColor="#F0E9FF" android:pathData="M22,71 C31,63 39,67 45,75 C51,66 62,66 68,75 C76,66 84,67 90,74 C82,88 70,94 54,94 C39,94 27,86 22,71 Z"/>
+    <path android:fillColor="#B8A0F7" android:pathData="M30,67 C36,62 45,64 49,71 C44,78 36,80 30,75 Z M59,70 C65,62 76,63 81,69 C76,78 66,80 59,70 Z"/>
+    <path android:fillColor="#6F55B8" android:pathData="M31,69 C37,65 43,67 46,71 C41,75 36,76 31,73 Z M64,70 C69,66 75,66 79,70 C75,75 69,75 64,70 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M37,68a2,2 0,1 0,4 0a2,2 0,1 0,-4 0 M70,68a2,2 0,1 0,4 0a2,2 0,1 0,-4 0"/>
+    <path android:fillColor="#F7C5D9" android:pathData="M24,76 C29,73 34,75 36,79 C31,82 27,81 24,76 Z M77,78 C81,73 86,74 89,78 C85,82 81,82 77,78 Z"/>
+    <path android:fillColor="#6F39D5" android:pathData="M40,18 L45,6 L53,17 L61,14 L68,4 L73,19 L66,25 L47,25 Z"/>
+    <path android:fillColor="#D9C5FF" android:pathData="M46,17 L48,10 L53,18 Z M67,17 L69,9 L72,18 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M57,18a3,3 0,1 0,6 0a3,3 0,1 0,-6 0"/>
+    <path android:fillColor="#A77AF5" android:pathData="M54,82 L54,103 L78,103 L78,82 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M57,87 L57,99 L72,93 Z"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M14,17 L17,12 L20,17 L25,20 L20,23 L17,28 L14,23 L9,20 Z M88,52 L91,47 L94,52 L99,55 L94,58 L91,63 L88,58 L83,55 Z"/>
 </vector>
