@@ -159,11 +159,17 @@ public class MainActivity extends Activity {
             final int baseRight = root.getPaddingRight();
             final int baseBottom = root.getPaddingBottom();
             root.setOnApplyWindowInsetsListener((view, insets) -> {
-                view.setPadding(
-                        baseLeft + insets.getSystemWindowInsetLeft(),
-                        baseTop + insets.getSystemWindowInsetTop(),
-                        baseRight + insets.getSystemWindowInsetRight(),
-                        baseBottom + insets.getSystemWindowInsetBottom());
+                // Immersive playback must use every pixel; normal layouts keep
+                // interactive controls clear of status/navigation bars and cutouts.
+                if (fullscreen) {
+                    view.setPadding(baseLeft, baseTop, baseRight, baseBottom);
+                } else {
+                    view.setPadding(
+                            baseLeft + insets.getSystemWindowInsetLeft(),
+                            baseTop + insets.getSystemWindowInsetTop(),
+                            baseRight + insets.getSystemWindowInsetRight(),
+                            baseBottom + insets.getSystemWindowInsetBottom());
+                }
                 return insets;
             });
         }
@@ -601,6 +607,7 @@ public class MainActivity extends Activity {
         applyResponsiveLayout();
         updateFullscreenNetworkSpeedVisibility();
         configureEdgeToEdgeWindow(true);
+        if (android.os.Build.VERSION.SDK_INT >= 20) root.requestApplyInsets();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
@@ -610,6 +617,7 @@ public class MainActivity extends Activity {
         updateFullscreenNetworkSpeedVisibility();
         setTouchLocked(false);
         configureEdgeToEdgeWindow(false);
+        if (android.os.Build.VERSION.SDK_INT >= 20) root.requestApplyInsets();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         applyResponsiveLayout();
     }
