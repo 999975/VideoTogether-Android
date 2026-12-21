@@ -1869,6 +1869,10 @@ public class MainActivity extends Activity {
         }
 
         @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            // Media3 may cancel an in-flight load while another read is queued.
+            // Fail that read explicitly instead of falling through to an upstream
+            // source that has already been closed by close().
+            if (canceled) throw new IOException("HLS 数据请求已取消");
             if (playlistStream != null) {
                 int count = playlistStream.read(buffer, offset, length);
                 return count == -1 ? -1 : count;
