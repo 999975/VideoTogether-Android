@@ -227,6 +227,8 @@ public class MainActivity extends Activity {
     // Let segment URL resolution reuse a playlist fetch already in progress.
     private final ConcurrentHashMap<String, CountDownLatch> activePlaylistFetches = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
+    // Require a stable host media URL before replacing a member's current item.
+    private final RoomMediaSourceGate memberMediaSourceGate = new RoomMediaSourceGate();
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
     private volatile long serverClockAnchorElapsedMs = 0;
@@ -1796,11 +1798,6 @@ public class MainActivity extends Activity {
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
-        if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
-            lastRequestedM3u8Url = remoteUrl;
-            sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
-                    messageGeneration, "member");
-        }
         // Compare against the actual player item, not the text field: the
         // field may contain a saved URL even though no media is prepared yet.
         String currentPlayerUrl = "";
@@ -1808,7 +1805,34 @@ public class MainActivity extends Activity {
                 && player.getCurrentMediaItem().localConfiguration != null) {
             currentPlayerUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
         }
-        boolean mediaChanged = !remoteUrl.equals(currentPlayerUrl);
+        boolean remoteSourceChanged = !remoteUrl.equals(currentPlayerUrl);
+        boolean mediaChanged = remoteSourceChanged;
+        if (remoteSourceChanged) {
+            long nowElapsedMs = android.os.SystemClock.elapsedRealtime();
+            boolean confirmed = memberMediaSourceGate.shouldApply(
+                    remoteUrl, currentPlayerUrl, nowElapsedMs);
+            if (!confirmed) {
+                android.util.Log.i("VT_ROOM_SYNC", "media_candidate role=member confirmations="
+                        + memberMediaSourceGate.getConsecutiveUpdates()
+                        + " url=" + safeDiagnosticUrl(remoteUrl)
+                        + " current=" + safeDiagnosticUrl(currentPlayerUrl));
+                mediaChanged = false;
+            } else {
+                android.util.Log.i("VT_ROOM_SYNC", "media_switch_confirmed role=member url="
+                        + safeDiagnosticUrl(remoteUrl)
+                        + " previous=" + safeDiagnosticUrl(currentPlayerUrl));
+            }
+        } else {
+            memberMediaSourceGate.reset();
+        }
+        // Do not ask the host for an HLS playlist until the candidate source has
+        // been confirmed. The current URL still gets requested after reconnect.
+        if ((!remoteSourceChanged || mediaChanged)
+                && isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
+            lastRequestedM3u8Url = remoteUrl;
+            sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
+                    messageGeneration, "member");
+        }
         if (mediaChanged) {
             // A room update may replace the failed item while its network retry
             // is still queued. Cancel that retry so it cannot prepare the old
@@ -2069,6 +2093,8 @@ public class MainActivity extends Activity {
     }
 
     private synchronized void clearRelayStateForNewConnection() {
+        // A reconnect must not combine candidate confirmations from two sockets.
+        memberMediaSourceGate.reset();
         // Keep cache invalidation and waiter cancellation atomic with response
         // publication, so an old response cannot wake a new session's waiter.
         clearM3u8ContentCache();
