@@ -160,10 +160,7 @@ public class MainActivity extends Activity {
                         handler.post(() -> {
                             if (cacheInfo != null && !isFinishing() && !isDestroyed()) {
                                 cacheInfo.setText(String.format(java.util.Locale.US,
-                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB
-缓存命中率：%.1f%%  ·  网络读取：%.1f MB
-网络分类：清单 %.1f / 媒体 %.1f / 其他 %.1f MB
-缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\n缓存命中率：%.1f%%  ·  网络读取：%.1f MB\n网络分类：清单 %.1f / 媒体 %.1f / 其他 %.1f MB\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
                                         occupiedBytes / 1048576.0, hits / 1048576.0,
                                         hitRate, network / 1048576.0,
                                         manifestNetwork / 1048576.0, mediaNetwork / 1048576.0,
@@ -1476,8 +1473,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onMessage(WebSocket webSocket, String message) {
                 if (generation != socketGeneration || leavingRoom) return;
-                String[] lines = message.split("\
-");
+                String[] lines = message.split("\\n");
                 for (String line : lines) handleRoomMessage(line, generation);
             }
             @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
