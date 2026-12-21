@@ -12,6 +12,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.net.Uri;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
@@ -90,6 +92,9 @@ public class MainActivity extends Activity {
     private Button retryButton;
     private int playbackRetryAttempts = 0;
     private Runnable playbackRetryTask;
+    private ConnectivityManager connectivityManager;
+    private ConnectivityManager.NetworkCallback networkCallback;
+    private boolean networkWasLost = false;
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
@@ -439,6 +444,7 @@ public class MainActivity extends Activity {
 
         loadRelaySettings();
         initializePlayer();
+        registerPlaybackNetworkCallback();
         handler.postDelayed(networkSpeedUpdater, 1000);
         http = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
@@ -453,6 +459,45 @@ public class MainActivity extends Activity {
         exit.setOnClickListener(v -> exitRoom());
     }
 
+
+    private void registerPlaybackNetworkCallback() {
+        if (android.os.Build.VERSION.SDK_INT < 24) return;
+        connectivityManager = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        if (connectivityManager == null) return;
+        networkCallback = new ConnectivityManager.NetworkCallback() {
+            @Override public void onLost(Network network) {
+                handler.post(() -> {
+                    networkWasLost = true;
+                    if (status != null) status.setText("网络连接已断开，等待网络恢复…");
+                });
+            }
+
+            @Override public void onAvailable(Network network) {
+                handler.post(() -> {
+                    if (!networkWasLost) return;
+                    networkWasLost = false;
+                    // Only accelerate an already scheduled I/O recovery. Do not
+                    // restart healthy playback or create an unbounded retry loop.
+                    if (playbackRetryTask != null && player != null
+                            && player.getCurrentMediaItem() != null) {
+                        handler.removeCallbacks(playbackRetryTask);
+                        Runnable pendingRetry = playbackRetryTask;
+                        playbackRetryTask = null;
+                        pendingRetry.run();
+                    } else if (status != null && retryButton != null
+                            && retryButton.getVisibility() == View.VISIBLE) {
+                        status.setText("网络已恢复；可点击“重新加载视频”继续播放。");
+                    }
+                });
+            }
+        };
+        try {
+            connectivityManager.registerDefaultNetworkCallback(networkCallback);
+        } catch (Exception e) {
+            networkCallback = null;
+            android.util.Log.w("VideoTogether", "Unable to register network callback", e);
+        }
+    }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
@@ -1992,6 +2037,14 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         handler.removeCallbacks(networkSpeedUpdater);
+        if (connectivityManager != null && networkCallback != null) {
+            try {
+                connectivityManager.unregisterNetworkCallback(networkCallback);
+            } catch (Exception e) {
+                android.util.Log.w("VideoTogether", "Unable to unregister network callback", e);
+            }
+            networkCallback = null;
+        }
         if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
