@@ -1517,7 +1517,9 @@ public class MainActivity extends Activity {
                 if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
                 String origin = relayData.optString("origin", "");
                 String real = relayData.optString("real", "");
-                if (!origin.isEmpty() && !real.isEmpty()) realUrlCache.put(origin, real);
+                if (!origin.isEmpty() && !real.isEmpty()) {
+                    cacheRealUrlForGeneration(origin, real, messageGeneration, "member");
+                }
                 return;
             }
             // The official server returns errors using the original request
@@ -1862,6 +1864,28 @@ public class MainActivity extends Activity {
         pendingPlaylistRequests.clear();
     }
 
+    private synchronized boolean cacheRealUrlForGeneration(
+            String origin, String real, int requestGeneration, String expectedRole) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role)) {
+            return false;
+        }
+        realUrlCache.put(origin, real);
+        return true;
+    }
+
+    private synchronized boolean cacheM3u8ContentAndRealUrlForGeneration(
+            String url, String content, String origin, String real,
+            int requestGeneration, String expectedRole) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role)) {
+            return false;
+        }
+        cacheM3u8Content(url, content);
+        realUrlCache.put(origin, real);
+        return true;
+    }
+
     private synchronized boolean cacheM3u8ContentAndWakeForGeneration(
             String url, String content, int requestGeneration, String expectedRole) {
         if (requestGeneration != socketGeneration || leavingRoom
@@ -2049,9 +2073,8 @@ public class MainActivity extends Activity {
                 if (resolved == null) throw new IllegalStateException("播放列表中没有对应分片");
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
-                if (!cacheM3u8ContentForGeneration(
-                        m3u8Url, content, requestGeneration, "master")) return;
-                realUrlCache.put(origin, resolved);
+                if (!cacheM3u8ContentAndRealUrlForGeneration(
+                        m3u8Url, content, origin, resolved, requestGeneration, "master")) return;
                 JSONObject data = new JSONObject();
                 data.put("origin", origin);
                 data.put("real", resolved);
@@ -2068,7 +2091,7 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void clearRoomRelayState() {
+    private synchronized void clearRoomRelayState() {
         lastRequestedM3u8Url = "";
         // Clear playlist text and its timestamp under the same cache lock,
         // including when leaving a room while a Media3 load is in progress.
