@@ -1199,14 +1199,21 @@ public class MainActivity extends Activity {
                     playbackRetryTask = null;
                     retryButton.setVisibility(View.GONE);
                     status.setText("播放就绪；播放缓存已启用（上限 200 MB）。");
+                    int selectedTrackCount = 0;
+                    if (player != null) {
+                        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+                            for (int i = 0; i < group.length; i++) {
+                                if (group.isTrackSelected(i)) selectedTrackCount++;
+                            }
+                        }
+                    }
                     logHlsDiagnostic("state_ready role="
                             + (role == null || role.isEmpty() ? "standalone" : role)
                             + " media=" + safeDiagnosticUrl(player != null
                                     && player.getCurrentMediaItem() != null
                                     && player.getCurrentMediaItem().localConfiguration != null
                                     ? player.getCurrentMediaItem().localConfiguration.uri.toString() : "")
-                            + " tracks=" + (player == null ? "unknown"
-                                    : player.getCurrentTracks().getGroups().size()));
+                            + " selected_track_count=" + selectedTrackCount);
                 }
                 else if (state == Player.STATE_ENDED) status.setText("播放结束。");
             }
