@@ -2,6 +2,7 @@ package org.videotogether.android;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -238,6 +239,137 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+
+    private GradientDrawable roundedUi(int color, int strokeColor, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radiusDp));
+        if (strokeColor != Color.TRANSPARENT) drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+
+    // Portrait-only visual refresh. Landscape deliberately keeps Android's
+    // original light widgets and spacing.
+    private void applyPortraitUi() {
+        root.setPadding(dp(12), dp(10), dp(12), dp(12));
+        root.setBackgroundColor(Color.rgb(9, 14, 26));
+        controls.setPadding(dp(14), dp(14), dp(14), dp(16));
+        controls.setBackground(roundedUi(Color.rgb(20, 29, 46), Color.rgb(39, 53, 75), 18));
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            if (child instanceof EditText) {
+                EditText input = (EditText) child;
+                input.setTextColor(Color.WHITE);
+                input.setHintTextColor(Color.rgb(143, 157, 180));
+                input.setTextSize(14);
+                input.setPadding(dp(14), dp(10), dp(14), dp(10));
+                input.setBackground(roundedUi(Color.rgb(12, 20, 35), Color.rgb(54, 70, 96), 11));
+            } else if (child instanceof Button) {
+                stylePortraitButton((Button) child);
+            } else if (child instanceof TextView) {
+                TextView text = (TextView) child;
+                if (i == 0) {
+                    text.setTextColor(Color.WHITE);
+                    text.setTextSize(21);
+                    text.setGravity(Gravity.CENTER_VERTICAL);
+                    text.setPadding(0, 0, 0, dp(12));
+                } else if (child == roomInfo) {
+                    text.setTextColor(Color.rgb(147, 197, 253));
+                    text.setTextSize(13);
+                    text.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    text.setBackground(roundedUi(Color.rgb(13, 35, 62), Color.rgb(37, 99, 160), 10));
+                } else if (child == status) {
+                    text.setTextColor(Color.rgb(167, 180, 201));
+                    text.setTextSize(12);
+                    text.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    text.setBackground(roundedUi(Color.rgb(15, 23, 39), Color.rgb(39, 53, 75), 10));
+                }
+            } else if (child instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) child;
+                for (int j = 0; j < group.getChildCount(); j++) {
+                    View nested = group.getChildAt(j);
+                    if (nested instanceof Button) stylePortraitButton((Button) nested);
+                }
+            }
+            ViewGroup.LayoutParams raw = child.getLayoutParams();
+            if (raw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
+                lp.topMargin = dp(i == 0 ? 0 : 7);
+                lp.bottomMargin = dp(3);
+                child.setLayoutParams(lp);
+            }
+        }
+    }
+
+    private void stylePortraitButton(Button button) {
+        String label = button.getText().toString();
+        boolean primary = label.contains("播放") || label.contains("创建房间");
+        boolean danger = label.contains("退出");
+        int background = primary ? Color.rgb(37, 99, 235)
+                : danger ? Color.rgb(91, 35, 45) : Color.rgb(39, 53, 75);
+        int foreground = danger ? Color.rgb(254, 165, 165) : Color.WHITE;
+        button.setTextColor(foreground);
+        button.setTextSize(14);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(44));
+        button.setPadding(dp(10), dp(8), dp(10), dp(8));
+        button.setBackground(roundedUi(background, Color.TRANSPARENT, 11));
+    }
+
+    private void applyLandscapeUi() {
+        root.setPadding(0, 0, 0, 0);
+        root.setBackgroundColor(Color.WHITE);
+        controls.setPadding(0, 0, 0, 0);
+        controls.setBackgroundColor(Color.WHITE);
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            ViewGroup.LayoutParams raw = child.getLayoutParams();
+            if (raw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
+                lp.topMargin = 0;
+                lp.bottomMargin = 0;
+                child.setLayoutParams(lp);
+            }
+            if (child instanceof EditText) {
+                EditText input = (EditText) child;
+                input.setBackgroundResource(android.R.drawable.edit_text);
+                input.setTextColor(Color.BLACK);
+                input.setHintTextColor(Color.DKGRAY);
+                input.setTextSize(18);
+                input.setPadding(dp(4), dp(2), dp(4), dp(2));
+            } else if (child instanceof Button) {
+                Button button = (Button) child;
+                button.setBackgroundResource(android.R.drawable.btn_default);
+                button.setTextColor(Color.BLACK);
+                button.setTextSize(14);
+                button.setAllCaps(true);
+                button.setMinHeight(0);
+                button.setPadding(dp(4), dp(4), dp(4), dp(4));
+            } else if (child instanceof TextView) {
+                TextView text = (TextView) child;
+                text.setBackgroundColor(Color.TRANSPARENT);
+                text.setTextColor(Color.BLACK);
+                text.setPadding(0, 0, 0, 0);
+                text.setTextSize(child == controls.getChildAt(0) ? 22 : 14);
+            } else if (child instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) child;
+                for (int j = 0; j < group.getChildCount(); j++) {
+                    View nested = group.getChildAt(j);
+                    if (nested instanceof Button) {
+                        Button button = (Button) nested;
+                        button.setBackgroundResource(android.R.drawable.btn_default);
+                        button.setTextColor(Color.BLACK);
+                        button.setTextSize(14);
+                        button.setAllCaps(true);
+                        button.setMinHeight(0);
+                        button.setPadding(dp(4), dp(4), dp(4), dp(4));
+                    }
+                }
+            }
+        }
+        if (roomInfo != null) roomInfo.setPadding(0, dp(6), 0, dp(6));
+    }
+
     // Rebuild only the outer layout when the available screen shape changes.
     // Portrait keeps a 16:9 video area above scrollable controls; landscape
     // places controls in a compact side panel and gives the player the rest.
@@ -255,12 +387,14 @@ public class MainActivity extends Activity {
         controlsScroll.setVisibility(View.VISIBLE);
         int orientation = getResources().getConfiguration().orientation;
         if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            applyLandscapeUi();
             root.setOrientation(LinearLayout.HORIZONTAL);
             int screenWidthDp = getResources().getConfiguration().screenWidthDp;
             int panelWidth = Math.min(dp(340), Math.max(dp(240), dp(screenWidthDp / 3)));
             root.addView(controlsScroll, new LinearLayout.LayoutParams(panelWidth, -1));
             root.addView(playerView, new LinearLayout.LayoutParams(0, -1, 1f));
         } else {
+            applyPortraitUi();
             root.setOrientation(LinearLayout.VERTICAL);
             int availableWidth = getResources().getDisplayMetrics().widthPixels
                     - root.getPaddingLeft() - root.getPaddingRight();
