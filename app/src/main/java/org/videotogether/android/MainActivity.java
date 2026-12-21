@@ -241,7 +241,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!"master".equals(role) || socket == null || leavingRoom) return;
             sendRoomState(socketGeneration);
-            handler.postDelayed(this, 2000);
+            handler.postDelayed(this, 1000);
         }
     };
 
@@ -250,7 +250,7 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!"member".equals(role) || socket == null || leavingRoom) return;
             sendMemberStatus(socketGeneration);
-            handler.postDelayed(this, 5000);
+            handler.postDelayed(this, 1000);
         }
     };
 
