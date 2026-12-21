@@ -1735,6 +1735,7 @@ public class MainActivity extends Activity {
             JSONObject roomData = data.optJSONObject("room");
             if (roomData == null) roomData = data;
             final JSONObject stateData = roomData;
+            final long roomStateReceivedElapsedMs = android.os.SystemClock.elapsedRealtime();
             runOnUiThread(() -> {
                 // A room response can already be queued on the UI thread when
                 // the socket reconnects. Ignore it if it belongs to the old
@@ -1743,6 +1744,20 @@ public class MainActivity extends Activity {
                 int count = stateData.optInt("memberCount", -1);
                 updateRoomInfo(count);
                 if ("member".equals(role)) {
+                    double updateServerTime = stateData.optDouble("lastUpdateServerTime", 0);
+                    double estimatedServerNow = serverClockSynced
+                            ? serverClockAnchorServerSeconds
+                                    + (android.os.SystemClock.elapsedRealtime() - serverClockAnchorElapsedMs) / 1000.0
+                            : 0;
+                    long serverStateAgeMs = serverClockSynced && updateServerTime > 0
+                            ? Math.max(0, Math.min(60000, (long) ((estimatedServerNow - updateServerTime) * 1000)))
+                            : -1;
+                    android.util.Log.i("VT_ROOM_SYNC", "room_state_delivery role=member method="
+                            + method
+                            + " receive_to_ui_ms="
+                            + (android.os.SystemClock.elapsedRealtime() - roomStateReceivedElapsedMs)
+                            + " server_state_age_ms=" + serverStateAgeMs
+                            + " clock_synced=" + serverClockSynced);
                     memberRoomUrl = stateData.optString("url", memberRoomUrl);
                     applyRemoteState(stateData, messageGeneration);
                     if ("/room/join".equals(method)) {
