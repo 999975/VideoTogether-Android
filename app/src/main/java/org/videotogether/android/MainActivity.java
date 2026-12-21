@@ -150,8 +150,23 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT);
         getWindow().getDecorView().setBackgroundColor(Color.WHITE);
+        configureEdgeToEdgeWindow(false);
 
         root = new LinearLayout(this);
+        if (android.os.Build.VERSION.SDK_INT >= 20) {
+            final int baseLeft = root.getPaddingLeft();
+            final int baseTop = root.getPaddingTop();
+            final int baseRight = root.getPaddingRight();
+            final int baseBottom = root.getPaddingBottom();
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                view.setPadding(
+                        baseLeft + insets.getSystemWindowInsetLeft(),
+                        baseTop + insets.getSystemWindowInsetTop(),
+                        baseRight + insets.getSystemWindowInsetRight(),
+                        baseBottom + insets.getSystemWindowInsetBottom());
+                return insets;
+            });
+        }
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.WHITE);
         root.setPadding(0, 0, 0, 0);
@@ -328,6 +343,27 @@ public class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    // Draw behind transparent system bars on phones with notches and gesture
+    // navigation, while applying safe insets to the app's content container.
+    private void configureEdgeToEdgeWindow(boolean immersive) {
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        }
+        int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+        if (android.os.Build.VERSION.SDK_INT >= 23) flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (android.os.Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        if (immersive) {
+            flags |= View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(flags);
     }
 
     // Rebuild only the outer layout when the available screen shape changes.
@@ -564,13 +600,7 @@ public class MainActivity extends Activity {
         setTouchLocked(false);
         applyResponsiveLayout();
         updateFullscreenNetworkSpeedVisibility();
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        configureEdgeToEdgeWindow(true);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
     }
 
@@ -579,7 +609,7 @@ public class MainActivity extends Activity {
         fullscreen = false;
         updateFullscreenNetworkSpeedVisibility();
         setTouchLocked(false);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        configureEdgeToEdgeWindow(false);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         applyResponsiveLayout();
     }
