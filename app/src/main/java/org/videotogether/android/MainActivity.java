@@ -135,6 +135,8 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
     // Bound concurrent host-side HLS playlist fetches to avoid one thread per request.
     private final Semaphore relayFetchPermits = new Semaphore(4);
+    // Track active host-side HLS HTTP calls so room changes can cancel them immediately.
+    private final ConcurrentHashMap<okhttp3.Call, Boolean> activeRelayCalls = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
@@ -2160,13 +2162,17 @@ public class MainActivity extends Activity {
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
-                    try (Response response = http.newBuilder()
+                    okhttp3.Call relayCall = http.newBuilder()
                             .callTimeout(20, TimeUnit.SECONDS)
-                            .build().newCall(request).execute()) {
+                            .build().newCall(request);
+                    if (!registerRelayCall(relayCall, requestGeneration, requestSocket)) return;
+                    try (Response response = relayCall.execute()) {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
                         content = readPlaylistBody(response.body());
+                    } finally {
+                        unregisterRelayCall(relayCall);
                     }
                 }
                 // A playlist fetch may outlive the room. Never cache or relay its
@@ -2213,13 +2219,17 @@ public class MainActivity extends Activity {
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
-                    try (Response response = http.newBuilder()
+                    okhttp3.Call relayCall = http.newBuilder()
                             .callTimeout(20, TimeUnit.SECONDS)
-                            .build().newCall(request).execute()) {
+                            .build().newCall(request);
+                    if (!registerRelayCall(relayCall, requestGeneration, requestSocket)) return;
+                    try (Response response = relayCall.execute()) {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
                         content = readPlaylistBody(response.body());
+                    } finally {
+                        unregisterRelayCall(relayCall);
                     }
                 }
                 int current = 0;
@@ -2255,12 +2265,33 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private synchronized boolean registerRelayCall(okhttp3.Call call, int generation,
+            WebSocket requestSocket) {
+        if (call == null || generation != socketGeneration || socket != requestSocket
+                || leavingRoom || !"master".equals(role)) return false;
+        activeRelayCalls.put(call, Boolean.TRUE);
+        if (generation != socketGeneration || socket != requestSocket
+                || leavingRoom || !"master".equals(role)) {
+            activeRelayCalls.remove(call);
+            call.cancel();
+            return false;
+        }
+        return true;
+    }
+
+    private synchronized void unregisterRelayCall(okhttp3.Call call) {
+        if (call != null) activeRelayCalls.remove(call);
+    }
+
     private synchronized void clearRoomRelayState() {
         lastRequestedM3u8Url = "";
         // Clear playlist text and its timestamp under the same cache lock,
         // including when leaving a room while a Media3 load is in progress.
         clearM3u8ContentCache();
         realUrlCache.clear();
+        // Cancel in-flight upstream HTTP reads from the previous room generation.
+        for (okhttp3.Call call : activeRelayCalls.keySet()) call.cancel();
+        activeRelayCalls.clear();
         // Wake any player threads waiting for a host playlist immediately.
         for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
         pendingPlaylistRequests.clear();
