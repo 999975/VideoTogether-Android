@@ -96,7 +96,22 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback networkCallback;
     // Keep default-network handover decisions in a pure Java state helper.
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
-    private TextView status, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
+    private TextView status, cacheInfo, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
+    private final AtomicLong cacheHitBytes = new AtomicLong();
+    private final Runnable cacheDiagnosticsUpdater = new Runnable() {
+        @Override public void run() {
+            if (cacheInfo != null) {
+                long occupied = 0;
+                try { if (videoCache != null) occupied = videoCache.getCacheSpace(); }
+                catch (Exception e) { android.util.Log.w("VideoTogether", "Unable to read cache space", e); }
+                long hits = cacheHitBytes.get();
+                cacheInfo.setText(String.format(java.util.Locale.US,
+                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB",
+                        occupied / 1048576.0, hits / 1048576.0));
+            }
+            handler.postDelayed(this, 2000L);
+        }
+    };
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
     private float videoFrameRate = -1f;
     private final AtomicLong networkBytesWindow = new AtomicLong();
@@ -463,6 +478,11 @@ public class MainActivity extends Activity {
         status.setText("播放缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        cacheInfo = new TextView(this);
+        cacheInfo.setText("磁盘缓存：读取中…");
+        cacheInfo.setTextSize(12);
+        cacheInfo.setTextColor(0xFF666666);
+        controls.addView(cacheInfo, new LinearLayout.LayoutParams(-1, -2));
 
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -474,6 +494,7 @@ public class MainActivity extends Activity {
         initializePlayer();
         registerPlaybackNetworkCallback();
         handler.postDelayed(networkSpeedUpdater, 1000);
+        handler.post(cacheDiagnosticsUpdater);
         http = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -1008,7 +1029,12 @@ public class MainActivity extends Activity {
             CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                     .setCache(videoCache)
                     .setUpstreamDataSourceFactory(roomAwareUpstream)
-                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                    .setEventListener(new CacheDataSource.EventListener() {
+                        @Override public void onCachedBytesRead(long cacheSizeBytes, long cachedBytesRead) {
+                            if (cachedBytesRead > 0) cacheHitBytes.addAndGet(cachedBytesRead);
+                        }
+                    });
             // Never serve HLS playlists from the byte cache: live playlists must be
             // refreshed, while media segments and ordinary files remain cacheable.
             playbackDataSourceFactory =
