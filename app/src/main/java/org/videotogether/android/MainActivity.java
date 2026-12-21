@@ -478,7 +478,7 @@ public class MainActivity extends Activity {
         });
 
         status = new TextView(this);
-        status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
+        status.setText("预缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
@@ -1126,7 +1126,7 @@ public class MainActivity extends Activity {
         try {
             File cacheDir = new File(getCacheDir(), "video_prefetch");
             videoCache = new SimpleCache(cacheDir,
-                    new LeastRecentlyUsedCacheEvictor(512L * 1024L * 1024L),
+                    new LeastRecentlyUsedCacheEvictor(200L * 1024L * 1024L),
                     new StandaloneDatabaseProvider(this));
             CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                     .setCache(videoCache)
@@ -1188,7 +1188,7 @@ public class MainActivity extends Activity {
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
                     playbackRetryTask = null;
                     retryButton.setVisibility(View.GONE);
-                    status.setText("播放就绪；自动预缓存已启用（上限 512 MB）。");
+                    status.setText("播放就绪；自动预缓存已启用（上限 200 MB）。");
                 }
                 else if (state == Player.STATE_ENDED) status.setText("播放结束。");
             }
