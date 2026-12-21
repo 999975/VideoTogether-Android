@@ -71,18 +71,18 @@ public class HlsPlaylistUriResolverTest {
     }
 
     @Test public void resolvesQueryOnlyAndProtocolRelativeUris() {
-        String playlist = "#EXT-X-KEY:METHOD=AES-128,URI=\"?token=abc\"\\n"
-                + "#EXT-X-MAP:URI=\"//media.example.org/init.mp4\"\\n";
-        String expected = "#EXT-X-KEY:METHOD=AES-128,URI=\"https://cdn.example.net/live/channel/index.m3u8?token=abc\"\\n"
-                + "#EXT-X-MAP:URI=\"https://media.example.org/init.mp4\"\\n";
+        String playlist = "#EXT-X-KEY:METHOD=AES-128,URI=\"?token=abc\"\n"
+                + "#EXT-X-MAP:URI=\"//media.example.org/init.mp4\"\n";
+        String expected = "#EXT-X-KEY:METHOD=AES-128,URI=\"https://cdn.example.net/live/channel/index.m3u8?token=abc\"\n"
+                + "#EXT-X-MAP:URI=\"https://media.example.org/init.mp4\"\n";
         assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
     @Test public void acceptsWhitespaceAndCaseInUriAttributeName() {
-        String playlist = "#EXT-X-MAP:uri = \"init.mp4\"\\n"
-                + "#EXT-X-MEDIA:TYPE=AUDIO, URI = \"audio/en.m3u8\"\\n";
-        String expected = "#EXT-X-MAP:uri = \"https://cdn.example.net/live/channel/init.mp4\"\\n"
-                + "#EXT-X-MEDIA:TYPE=AUDIO, URI = \"https://cdn.example.net/live/channel/audio/en.m3u8\"\\n";
+        String playlist = "#EXT-X-MAP:uri = \"init.mp4\"\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO, URI = \"audio/en.m3u8\"\n";
+        String expected = "#EXT-X-MAP:uri = \"https://cdn.example.net/live/channel/init.mp4\"\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO, URI = \"https://cdn.example.net/live/channel/audio/en.m3u8\"\n";
         assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
