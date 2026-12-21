@@ -52,6 +52,7 @@ import java.io.File;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -101,6 +102,8 @@ public class MainActivity extends Activity {
     // Keep default-network handover decisions in a pure Java state helper.
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private TextView status, cacheInfo, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
+    private final ArrayDeque<String> hlsDiagnosticEntries = new ArrayDeque<>();
+    private static final int MAX_HLS_DIAGNOSTIC_ENTRIES = 300;
     private final AtomicLong cacheHitBytes = new AtomicLong();
     private final AtomicLong networkBytesTotal = new AtomicLong();
     private final AtomicLong networkManifestBytes = new AtomicLong();
@@ -551,6 +554,11 @@ public class MainActivity extends Activity {
         cacheInfo.setTextSize(12);
         cacheInfo.setTextColor(0xFF666666);
         controls.addView(cacheInfo, new LinearLayout.LayoutParams(-1, -2));
+
+        Button copyDiagnostics = new Button(this);
+        copyDiagnostics.setText("复制同步诊断日志");
+        controls.addView(copyDiagnostics, new LinearLayout.LayoutParams(-1, -2));
+        copyDiagnostics.setOnClickListener(v -> copyHlsDiagnostics());
 
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1076,7 +1084,7 @@ public class MainActivity extends Activity {
             @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) {
                 String requestUrl = dataSpec.uri.toString();
                 if (isM3u8Url(requestUrl)) {
-                    android.util.Log.i("VT_HLS_DIAG", "manifest_load role=" + role
+                    logHlsDiagnostic("manifest_load role=" + role
                             + " network=" + isNetwork + " url=" + safeDiagnosticUrl(requestUrl));
                 }
             }
@@ -2221,6 +2229,37 @@ public class MainActivity extends Activity {
         m3u8ContentCache.put(url, content);
         if (!m3u8BaseUrlCache.containsKey(url)) m3u8BaseUrlCache.put(url, url);
         m3u8FetchedAt.put(url, now);
+    }
+
+    // Keep a small in-memory copy so users can share HLS diagnostics without ADB.
+    private void logHlsDiagnostic(String message) {
+        String entry = System.currentTimeMillis() + " " + message;
+        synchronized (hlsDiagnosticEntries) {
+            hlsDiagnosticEntries.addLast(entry);
+            while (hlsDiagnosticEntries.size() > MAX_HLS_DIAGNOSTIC_ENTRIES) {
+                hlsDiagnosticEntries.removeFirst();
+            }
+        }
+        android.util.Log.i("VT_HLS_DIAG", message);
+    }
+
+    private void copyHlsDiagnostics() {
+        StringBuilder output = new StringBuilder();
+        synchronized (hlsDiagnosticEntries) {
+            for (String entry : hlsDiagnosticEntries) {
+                output.append(entry).append((char) 10);
+            }
+        }
+        if (output.length() == 0) {
+            output.append("暂无 HLS 诊断记录。请先播放视频并进入同步房间。");
+        }
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                    "VideoTogether HLS diagnostics", output.toString()));
+            if (status != null) status.setText("同步诊断日志已复制，可以粘贴发送。");
+        }
     }
 
     // Diagnostic-only helpers: never write signed query parameters or fragments to logs.
