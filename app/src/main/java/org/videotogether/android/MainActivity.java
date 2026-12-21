@@ -233,6 +233,10 @@ public class MainActivity extends Activity {
     private volatile double serverClockAnchorServerSeconds = 0;
     private volatile long serverClockAnchorElapsedMs = 0;
     private volatile boolean serverClockSynced = false;
+    // Diagnostic marker for the most recent room-driven member seek. This does not
+    // affect playback; it lets Player.Listener correlate the resulting discontinuity.
+    private long pendingRoomSyncSeekTargetMs = -1;
+    private long pendingRoomSyncSeekElapsedMs = 0;
     // Latest host update timestamp and monotonic send time for the server's four-timestamp reply.
     private volatile double lastRoomUpdateSendLocalTimestamp = 0;
     private volatile long lastRoomUpdateSendElapsedMs = 0;
@@ -1178,6 +1182,27 @@ public class MainActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean isPlaying) {
                 playerView.setKeepScreenOn(isPlaying);
+                logPendingRoomSeekState("is_playing_changed");
+            }
+            @Override public void onPositionDiscontinuity(
+                    Player.PositionInfo oldPosition,
+                    Player.PositionInfo newPosition,
+                    @Player.DiscontinuityReason int reason) {
+                long pendingAgeMs = android.os.SystemClock.elapsedRealtime()
+                        - pendingRoomSyncSeekElapsedMs;
+                if ("member".equals(role) && pendingRoomSyncSeekTargetMs >= 0
+                        && pendingAgeMs >= 0 && pendingAgeMs <= 15000) {
+                    logRoomSyncDiagnostic("room_seek_discontinuity role=member"
+                            + " target_ms=" + pendingRoomSyncSeekTargetMs
+                            + " old_position_ms=" + oldPosition.positionMs
+                            + " new_position_ms=" + newPosition.positionMs
+                            + " actual_ms=" + player.getCurrentPosition()
+                            + " reason=" + reason
+                            + " elapsed_ms=" + pendingAgeMs
+                            + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
+                    pendingRoomSyncSeekTargetMs = -1;
+                    pendingRoomSyncSeekElapsedMs = 0;
+                }
             }
             @Override public void onTracksChanged(Tracks tracks) {
                 updateVideoTrackInfo(tracks);
@@ -1192,11 +1217,13 @@ public class MainActivity extends Activity {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) {
+                    logPendingRoomSeekState("state_buffering");
                     status.setText(playbackNetworkState.isWaitingForNetwork()
                             ? "网络连接已断开，等待网络恢复…"
                             : "正在缓冲视频…");
                 }
                 else if (state == Player.STATE_READY) {
+                    logPendingRoomSeekState("state_ready");
                     playbackRetryAttempts = 0;
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
                     playbackRetryTask = null;
@@ -1835,6 +1862,29 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void logPendingRoomSeekState(String event) {
+        if (!"member".equals(role) || pendingRoomSyncSeekTargetMs < 0) return;
+        long ageMs = android.os.SystemClock.elapsedRealtime() - pendingRoomSyncSeekElapsedMs;
+        if (ageMs < 0 || ageMs > 15000) {
+            logRoomSyncDiagnostic("room_seek_diagnostic_expired role=member"
+                    + " target_ms=" + pendingRoomSyncSeekTargetMs
+                    + " age_ms=" + ageMs
+                    + " event=" + event);
+            pendingRoomSyncSeekTargetMs = -1;
+            pendingRoomSyncSeekElapsedMs = 0;
+            return;
+        }
+        logRoomSyncDiagnostic("room_seek_player_state role=member"
+                + " event=" + event
+                + " target_ms=" + pendingRoomSyncSeekTargetMs
+                + " actual_ms=" + player.getCurrentPosition()
+                + " player_state=" + player.getPlaybackState()
+                + " play_when_ready=" + player.getPlayWhenReady()
+                + " is_playing=" + player.isPlaying()
+                + " age_ms=" + ageMs
+                + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
+    }
+
     private void applyRemoteState(JSONObject data, int messageGeneration) {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
@@ -1961,7 +2011,16 @@ public class MainActivity extends Activity {
         if (!mediaChangePending) {
             if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY
                     && (memberAhead || memberBehind))) {
-                player.seekTo(Math.max(0, target));
+                long seekTargetMs = Math.max(0, target);
+                pendingRoomSyncSeekTargetMs = seekTargetMs;
+                pendingRoomSyncSeekElapsedMs = android.os.SystemClock.elapsedRealtime();
+                logRoomSyncDiagnostic("room_seek_requested role=member"
+                        + " target_ms=" + seekTargetMs
+                        + " actual_before_ms=" + player.getCurrentPosition()
+                        + " player_state=" + player.getPlaybackState()
+                        + " media_changed=" + mediaChanged
+                        + " media=" + safeDiagnosticUrl(remoteUrl));
+                player.seekTo(seekTargetMs);
             }
             float speed = (float) data.optDouble("playbackRate", 1.0);
             if (speed >= 0.25f && speed <= 4.0f
