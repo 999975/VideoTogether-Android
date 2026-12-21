@@ -1914,6 +1914,10 @@ public class MainActivity extends Activity {
     private synchronized int beginSocketGeneration() {
         int generation = ++socketGeneration;
         clearRelayStateForNewConnection();
+        // A timestamp echo from the previous WebSocket must never be matched
+        // against the new connection's four-timestamp calibration sample.
+        lastRoomUpdateSendLocalTimestamp = 0;
+        lastRoomUpdateSendElapsedMs = 0;
         return generation;
     }
 
