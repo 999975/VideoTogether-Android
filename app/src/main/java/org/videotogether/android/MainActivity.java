@@ -1542,7 +1542,8 @@ public class MainActivity extends Activity {
             }
             @Override public void onMessage(WebSocket webSocket, String message) {
                 if (generation != socketGeneration || leavingRoom) return;
-                String[] lines = message.split("\\n");
+                String[] lines = message.split("
+");
                 for (String line : lines) handleRoomMessage(line, generation);
             }
             @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
@@ -2697,7 +2698,8 @@ public class MainActivity extends Activity {
                 }
                 int current = 0;
                 String resolved = null;
-                for (String raw : content.split("\\r?\\n")) {
+                for (String raw : content.split("\\r?
+")) {
                     String line = raw.trim();
                     if (line.isEmpty() || line.startsWith("#")) continue;
                     if (current++ == index) {
