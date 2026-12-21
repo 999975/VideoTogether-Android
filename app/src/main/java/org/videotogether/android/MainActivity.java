@@ -2157,6 +2157,43 @@ public class MainActivity extends Activity {
         return result.toString();
     }
 
+    // Resolve ordinary HLS playlist URI lines as well as URI attributes.
+    // This is important when the origin redirects the playlist to a CDN: Media3
+    // on room members receives the text under the original URL, so relative
+    // segment and variant-playlist paths must already be absolute.
+    private String resolveHlsPlaylistUris(String content, String baseUrl) {
+        if (content == null || content.isEmpty() || baseUrl == null || baseUrl.isEmpty()) return content;
+        final java.net.URI base;
+        try {
+            base = java.net.URI.create(baseUrl);
+        } catch (IllegalArgumentException e) {
+            return content;
+        }
+        StringBuilder result = new StringBuilder(content.length() + 128);
+        String[] lines = content.split("(?<=\\n)", -1);
+        for (String rawLine : lines) {
+            int lineEnd = rawLine.length();
+            while (lineEnd > 0 && (rawLine.charAt(lineEnd - 1) == '\\n'
+                    || rawLine.charAt(lineEnd - 1) == '\\r')) lineEnd--;
+            String line = rawLine.substring(0, lineEnd);
+            int start = 0;
+            while (start < line.length() && Character.isWhitespace(line.charAt(start))) start++;
+            int end = line.length();
+            while (end > start && Character.isWhitespace(line.charAt(end - 1))) end--;
+            String value = line.substring(start, end);
+            if (!value.isEmpty() && !value.startsWith("#")) {
+                try {
+                    value = base.resolve(java.net.URI.create(value)).toString();
+                    line = line.substring(0, start) + value + line.substring(end);
+                } catch (IllegalArgumentException ignored) {
+                    // Preserve malformed URI lines; Media3 will report the source error.
+                }
+            }
+            result.append(line).append(rawLine.substring(lineEnd));
+        }
+        return result.toString();
+    }
+
     // Keep untrusted remote playlists bounded before caching or sending them
     // through the room WebSocket. A playlist larger than 8 MiB is rejected.
     private String readPlaylistBody(okhttp3.ResponseBody body) throws IOException {
@@ -2232,6 +2269,7 @@ public class MainActivity extends Activity {
                         || leavingRoom || !"master".equals(role)) return;
                 JSONObject data = new JSONObject();
                 content = resolveHlsUriAttributes(content, effectivePlaylistUrl);
+                content = resolveHlsPlaylistUris(content, effectivePlaylistUrl);
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
                 JSONObject message = new JSONObject();
