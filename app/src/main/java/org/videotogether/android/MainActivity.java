@@ -238,6 +238,13 @@ public class MainActivity extends Activity {
         title.setTextSize(22);
         title.setGravity(Gravity.CENTER);
         controls.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView subtitle = new TextView(this);
+        subtitle.setText("在线视频播放 · HLS 支持 · 房间同步");
+        subtitle.setTag("portrait-subtitle");
+        subtitle.setTextSize(12);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, 0, 0, dp(8));
+        controls.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
 
         addPortraitSectionTitle("视频播放");
         urlInput = new EditText(this);
@@ -683,7 +690,14 @@ public class MainActivity extends Activity {
             } else if (child instanceof TextView) {
                 TextView label = (TextView) child;
                 if (enabled) {
-                    if ("portrait-section".equals(label.getTag())) {
+                    if ("portrait-subtitle".equals(label.getTag())) {
+                        label.setBackgroundColor(Color.TRANSPARENT);
+                        label.setTextColor(muted);
+                        label.setTextSize(12);
+                        label.setGravity(Gravity.CENTER);
+                        label.setPadding(0, 0, 0, dp(8));
+                        label.setTypeface(null, android.graphics.Typeface.NORMAL);
+                    } else if ("portrait-section".equals(label.getTag())) {
                         label.setBackgroundColor(Color.TRANSPARENT);
                         label.setTextColor(blue);
                         label.setTextSize(14);
@@ -713,6 +727,9 @@ public class MainActivity extends Activity {
                     label.setTextColor(Color.BLACK);
                     if ("portrait-section".equals(label.getTag())) {
                         label.setTextSize(14);
+                        label.setPadding(0, 0, 0, 0);
+                    } else if ("portrait-subtitle".equals(label.getTag())) {
+                        label.setTextSize(12);
                         label.setPadding(0, 0, 0, 0);
                     }
                     label.setPadding(0, 0, 0, 0);
