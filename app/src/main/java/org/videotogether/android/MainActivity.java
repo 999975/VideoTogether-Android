@@ -2046,8 +2046,9 @@ public class MainActivity extends Activity {
 
     private void clearRoomRelayState() {
         lastRequestedM3u8Url = "";
-        m3u8ContentCache.clear();
-        m3u8FetchedAt.clear();
+        // Clear playlist text and its timestamp under the same cache lock,
+        // including when leaving a room while a Media3 load is in progress.
+        clearM3u8ContentCache();
         realUrlCache.clear();
         // Wake any player threads waiting for a host playlist immediately.
         for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
