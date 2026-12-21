@@ -102,6 +102,7 @@ public class MainActivity extends Activity {
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private TextView status, cacheInfo, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
     private final AtomicLong cacheHitBytes = new AtomicLong();
+    private final AtomicLong networkBytesTotal = new AtomicLong();
     // Cache index scans can be expensive on large HLS sessions; keep them off the UI thread.
     private final ExecutorService cacheDiagnosticsExecutor =
             Executors.newSingleThreadExecutor();
@@ -147,11 +148,15 @@ public class MainActivity extends Activity {
                         final int spans = cachedSpans;
                         final int media = mediaResources;
                         final long hits = cacheHitBytes.get();
+                        final long network = networkBytesTotal.get();
+                        final double hitRate = hits + network > 0
+                                ? hits * 100.0 / (hits + network) : 0.0;
                         handler.post(() -> {
                             if (cacheInfo != null && !isFinishing() && !isDestroyed()) {
                                 cacheInfo.setText(String.format(java.util.Locale.US,
-                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\\n缓存命中率：%.1f%%  ·  网络读取：%.1f MB\\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
                                         occupiedBytes / 1048576.0, hits / 1048576.0,
+                                        hitRate, network / 1048576.0,
                                         resources, media, spans));
                             }
                         });
@@ -1062,7 +1067,10 @@ public class MainActivity extends Activity {
             @Override public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
             @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
             @Override public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork, int bytesTransferred) {
-                if (isNetwork && bytesTransferred > 0) networkBytesWindow.addAndGet(bytesTransferred);
+                if (isNetwork && bytesTransferred > 0) {
+                    networkBytesWindow.addAndGet(bytesTransferred);
+                    networkBytesTotal.addAndGet(bytesTransferred);
+                }
             }
             @Override public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
         };
