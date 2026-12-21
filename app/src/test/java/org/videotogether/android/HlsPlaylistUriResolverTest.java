@@ -60,7 +60,7 @@ public class HlsPlaylistUriResolverTest {
     }
 
     @Test public void preservesMalformedUriAttributeValues() {
-        String playlist = "#EXT-X-KEY:METHOD=AES-128,URI=\"http://[invalid\"\\n";
+        String playlist = "#EXT-X-KEY:METHOD=AES-128,URI=\"http://[invalid\"\n";
         assertEquals(playlist, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
