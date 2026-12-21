@@ -1322,6 +1322,9 @@ public class MainActivity extends Activity {
         // A new socket must obtain a playlist snapshot from the new room
         // connection. Do not let a brief cache hit reuse the prior session.
         clearM3u8ContentCache();
+        // Force the next room snapshot to request the current live playlist
+        // again; the previous socket's request marker is no longer valid.
+        lastRequestedM3u8Url = "";
         // Segment URL mappings may contain expiring signed URLs. A new socket
         // session must resolve them again instead of reusing stale mappings.
         realUrlCache.clear();
