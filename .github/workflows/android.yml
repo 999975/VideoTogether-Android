@@ -1,4 +1,5 @@
 name: Android APK
+# Rebuild after removing the embedded home-screen player.
 
 on:
   push:
