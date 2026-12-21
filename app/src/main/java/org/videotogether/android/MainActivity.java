@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
         if (fullscreen) {
             root.setOrientation(LinearLayout.VERTICAL);
             controlsScroll.setVisibility(View.GONE);
+            updateTouchLockButtonVisibility();
             root.addView(playerContainer, new LinearLayout.LayoutParams(-1, -1));
             return;
         }
