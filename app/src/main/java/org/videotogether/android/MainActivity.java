@@ -1131,8 +1131,8 @@ public class MainActivity extends Activity {
                         "。正在检查是否可以自动恢复…");
                 // Retry transient Media3 I/O failures a limited number of times.
                 // Keep the current position and play/pause intent; never loop forever.
-                boolean isIoError = error.errorCode >= 2000 && error.errorCode < 3000;
-                if (isIoError && playbackRetryAttempts < 2 && player != null) {
+                boolean isRetryableNetworkError = isRetryableNetworkPlaybackError(error);
+                if (isRetryableNetworkError && playbackRetryAttempts < 2 && player != null) {
                     final long resumePosition = Math.max(0, player.getCurrentPosition());
                     final boolean resumePlayback = player.getPlayWhenReady();
                     final int attempt = ++playbackRetryAttempts;
@@ -1157,6 +1157,25 @@ public class MainActivity extends Activity {
                 }
             }
         });
+    }
+
+    private boolean isRetryableNetworkPlaybackError(androidx.media3.common.PlaybackException error) {
+        if (error == null) return false;
+        // Retry generic I/O failures and connection/timeout errors. Do not
+        // repeatedly retry permanent failures such as 404, invalid content,
+        // unsupported media, or access-denied responses.
+        if (error.errorCode == 2000 || error.errorCode == 2001 || error.errorCode == 2002) {
+            return true;
+        }
+        Throwable cause = error;
+        while (cause != null) {
+            if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+                return code == 408 || code == 429 || (code >= 500 && code <= 599);
+            }
+            cause = cause.getCause();
+        }
+        return false;
     }
 
     private void updateVideoTrackInfo(Tracks tracks) {
