@@ -16,6 +16,7 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -67,6 +68,9 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
+    private FrameLayout playerContainer;
+    private Button touchLockButton;
+    private boolean touchLocked = false;
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
     private boolean fullscreen = false;
@@ -208,6 +212,25 @@ public class MainActivity extends Activity {
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
 
+        // The lock control sits above the video and remains available while
+        // PlayerView's own touch controller is disabled.
+        playerContainer = new FrameLayout(this);
+        playerContainer.setBackgroundColor(Color.BLACK);
+        playerContainer.addView(playerView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+        touchLockButton = new Button(this);
+        touchLockButton.setText("锁定触控");
+        touchLockButton.setAllCaps(false);
+        FrameLayout.LayoutParams lockParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        lockParams.setMargins(dp(8), dp(8), dp(8), dp(8));
+        playerContainer.addView(touchLockButton, lockParams);
+        touchLockButton.setVisibility(View.GONE);
+        touchLockButton.setOnClickListener(v -> setTouchLocked(!touchLocked));
+
         status = new TextView(this);
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
@@ -242,13 +265,13 @@ public class MainActivity extends Activity {
     // Portrait keeps a 16:9 video area above scrollable controls; landscape
     // places controls in a compact side panel and gives the player the rest.
     private void applyResponsiveLayout() {
-        if (root == null || controlsScroll == null || playerView == null) return;
+        if (root == null || controlsScroll == null || playerView == null || playerContainer == null) return;
         root.removeAllViews();
 
         if (fullscreen) {
             root.setOrientation(LinearLayout.VERTICAL);
             controlsScroll.setVisibility(View.GONE);
-            root.addView(playerView, new LinearLayout.LayoutParams(-1, -1));
+            root.addView(playerContainer, new LinearLayout.LayoutParams(-1, -1));
             return;
         }
 
@@ -259,18 +282,34 @@ public class MainActivity extends Activity {
             int screenWidthDp = getResources().getConfiguration().screenWidthDp;
             int panelWidth = Math.min(dp(340), Math.max(dp(240), dp(screenWidthDp / 3)));
             root.addView(controlsScroll, new LinearLayout.LayoutParams(panelWidth, -1));
-            root.addView(playerView, new LinearLayout.LayoutParams(0, -1, 1f));
+            root.addView(playerContainer, new LinearLayout.LayoutParams(0, -1, 1f));
         } else {
             root.setOrientation(LinearLayout.VERTICAL);
             int availableWidth = getResources().getDisplayMetrics().widthPixels
                     - root.getPaddingLeft() - root.getPaddingRight();
             int videoHeight = Math.max(dp(180),
                     Math.min(dp(420), Math.round(availableWidth * 9f / 16f)));
-            root.addView(playerView, new LinearLayout.LayoutParams(-1, videoHeight));
+            root.addView(playerContainer, new LinearLayout.LayoutParams(-1, videoHeight));
             root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        updateTouchLockButtonVisibility();
+    }
+
+    private void setTouchLocked(boolean locked) {
+        touchLocked = locked;
+        if (playerView != null) playerView.setUseController(!locked);
+        if (touchLockButton != null) {
+            touchLockButton.setText(locked ? "已锁定 · 点击解锁" : "锁定触控");
+            touchLockButton.setContentDescription(locked ? "解锁视频触控" : "锁定视频触控");
+        }
+    }
+
+    private void updateTouchLockButtonVisibility() {
+        if (touchLockButton != null) {
+            touchLockButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
+        }
     }
 
     @Override
@@ -282,6 +321,7 @@ public class MainActivity extends Activity {
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
+        setTouchLocked(false);
         applyResponsiveLayout();
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -296,6 +336,7 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
+        setTouchLocked(false);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
         applyResponsiveLayout();
