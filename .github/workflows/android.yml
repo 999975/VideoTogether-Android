@@ -42,3 +42,5 @@ jobs:
           if-no-files-found: error
 
 # Rebuild after moving the fullscreen room sync indicator to the right.
+
+# Rebuild after vertically centering the fullscreen room sync indicator on the right.
