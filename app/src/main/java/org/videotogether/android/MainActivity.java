@@ -19,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -72,6 +73,9 @@ public class MainActivity extends Activity {
     private PlayerView playerView;
     private FrameLayout playerContainer;
     private Button touchLockButton;
+    private TextView fullscreenAspectButton;
+    private FixedRatioFrameLayout videoViewport;
+    private int videoResizeMode = 0;
     private boolean touchLocked = false;
     private boolean playerControllerVisible = true;
     private LinearLayout root, controls;
@@ -295,16 +299,22 @@ public class MainActivity extends Activity {
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) (visibility) -> {
             playerControllerVisible = visibility == View.VISIBLE;
             updateFullscreenNetworkSpeedVisibility();
+            updateFullscreenAspectButtonVisibility();
             if (!touchLocked) updateTouchLockButtonVisibility();
         });
 
-        // The lock control sits above the video and remains available while
-        // PlayerView's own touch controller is disabled.
+        // The lock and display controls sit above the video surface.
         playerContainer = new FrameLayout(this);
         playerContainer.setBackgroundColor(Color.BLACK);
-        playerContainer.addView(playerView, new FrameLayout.LayoutParams(
+        videoViewport = new FixedRatioFrameLayout();
+        videoViewport.setBackgroundColor(Color.BLACK);
+        videoViewport.addView(playerView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+        playerContainer.addView(videoViewport, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER));
 
         fullscreenNetworkSpeed = new TextView(this);
         fullscreenNetworkSpeed.setText("实时网速  ↓ 0 KB/s");
@@ -323,6 +333,25 @@ public class MainActivity extends Activity {
         speedParams.setMargins(0, dp(14), dp(14), 0);
         playerContainer.addView(fullscreenNetworkSpeed, speedParams);
         fullscreenNetworkSpeed.setVisibility(View.GONE);
+
+        fullscreenAspectButton = new TextView(this);
+        fullscreenAspectButton.setTextColor(Color.WHITE);
+        fullscreenAspectButton.setTextSize(14);
+        fullscreenAspectButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        fullscreenAspectButton.setGravity(Gravity.CENTER);
+        fullscreenAspectButton.setPadding(dp(14), dp(9), dp(14), dp(9));
+        GradientDrawable aspectBackground = new GradientDrawable();
+        aspectBackground.setColor(0x99000000);
+        aspectBackground.setCornerRadius(dp(18));
+        fullscreenAspectButton.setBackground(aspectBackground);
+        fullscreenAspectButton.setText("画面：原始比例 ▾");
+        FrameLayout.LayoutParams aspectParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        aspectParams.setMargins(dp(14), dp(14), 0, 0);
+        playerContainer.addView(fullscreenAspectButton, aspectParams);
+        fullscreenAspectButton.setOnClickListener(v -> showVideoResizeMenu());
+        fullscreenAspectButton.setVisibility(View.GONE);
 
         touchLockButton = new Button(this);
         touchLockButton.setText("🔒︎");
@@ -390,6 +419,81 @@ public class MainActivity extends Activity {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
+    // A centered 16:9 viewport used only when the user selects that mode.
+    private final class FixedRatioFrameLayout extends FrameLayout {
+        private boolean fixedRatioEnabled = false;
+
+        FixedRatioFrameLayout() { super(MainActivity.this); }
+
+        void setFixedRatioEnabled(boolean enabled) {
+            if (fixedRatioEnabled != enabled) {
+                fixedRatioEnabled = enabled;
+                requestLayout();
+            }
+        }
+
+        @Override protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int width = MeasureSpec.getSize(widthMeasureSpec);
+            int height = MeasureSpec.getSize(heightMeasureSpec);
+            int contentWidth = width;
+            int contentHeight = height;
+            if (fixedRatioEnabled && width > 0 && height > 0) {
+                contentHeight = Math.round(width * 9f / 16f);
+                if (contentHeight > height) {
+                    contentHeight = height;
+                    contentWidth = Math.round(height * 16f / 9f);
+                }
+            }
+            setMeasuredDimension(contentWidth, contentHeight);
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                child.measure(
+                        MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(contentHeight, MeasureSpec.EXACTLY));
+            }
+        }
+
+        @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                child.layout(0, 0, right - left, bottom - top);
+            }
+        }
+    }
+
+    private void setVideoResizeMode(int mode) {
+        videoResizeMode = Math.max(0, Math.min(3, mode));
+        getPreferences(MODE_PRIVATE).edit().putInt("video_resize_mode", videoResizeMode).apply();
+        if (videoViewport != null) {
+            videoViewport.setFixedRatioEnabled(videoResizeMode == 1);
+        }
+        if (playerView != null) {
+            int resize = AspectRatioFrameLayout.RESIZE_MODE_FIT;
+            if (videoResizeMode == 2) resize = AspectRatioFrameLayout.RESIZE_MODE_FILL;
+            else if (videoResizeMode == 3) resize = AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+            playerView.setResizeMode(resize);
+        }
+        updateFullscreenAspectButtonLabel();
+    }
+
+    private void updateFullscreenAspectButtonLabel() {
+        if (fullscreenAspectButton == null) return;
+        String[] labels = {"原始比例", "16:9", "拉伸填充", "裁剪铺满"};
+        fullscreenAspectButton.setText("画面：" + labels[videoResizeMode] + " ▾");
+    }
+
+    private void showVideoResizeMenu() {
+        if (fullscreenAspectButton == null) return;
+        PopupMenu menu = new PopupMenu(this, fullscreenAspectButton);
+        String[] labels = {"原始比例", "16:9", "拉伸填充", "裁剪铺满"};
+        for (int i = 0; i < labels.length; i++) menu.getMenu().add(0, i, i, labels[i]);
+        menu.setOnMenuItemClickListener(item -> {
+            setVideoResizeMode(item.getItemId());
+            return true;
+        });
+        menu.show();
+    }
+
     // Draw behind transparent system bars on phones with notches and gesture
     // navigation, while applying safe insets to the app's content container.
     private void configureEdgeToEdgeWindow(boolean immersive) {
@@ -448,6 +552,7 @@ public class MainActivity extends Activity {
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         updateTouchLockButtonVisibility();
+        updateFullscreenAspectButtonVisibility();
     }
 
     // Visual-only styling for the portrait control panel. The player surface,
@@ -639,12 +744,22 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void updateFullscreenAspectButtonVisibility() {
+        if (fullscreenAspectButton == null) return;
+        boolean landscape = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        fullscreenAspectButton.setVisibility(
+                fullscreen && landscape && playerControllerVisible && !touchLocked
+                        ? View.VISIBLE : View.GONE);
+    }
+
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
         setTouchLocked(false);
         applyResponsiveLayout();
         updateFullscreenNetworkSpeedVisibility();
+        updateFullscreenAspectButtonVisibility();
         configureEdgeToEdgeWindow(true);
         if (android.os.Build.VERSION.SDK_INT >= 20) root.requestApplyInsets();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -654,6 +769,7 @@ public class MainActivity extends Activity {
         if (!fullscreen) return;
         fullscreen = false;
         updateFullscreenNetworkSpeedVisibility();
+        updateFullscreenAspectButtonVisibility();
         setTouchLocked(false);
         configureEdgeToEdgeWindow(false);
         if (android.os.Build.VERSION.SDK_INT >= 20) root.requestApplyInsets();
@@ -811,9 +927,9 @@ public class MainActivity extends Activity {
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
                 .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
-        // Preserve the video's native aspect ratio on phones, tablets and in
-        // fullscreen. FIT adds letterboxing instead of stretching or cropping.
-        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        // Restore the user's saved display mode without changing playback.
+        videoResizeMode = getPreferences(MODE_PRIVATE).getInt("video_resize_mode", 0);
+        setVideoResizeMode(videoResizeMode);
         playerView.setShutterBackgroundColor(Color.BLACK);
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setUseController(true);
