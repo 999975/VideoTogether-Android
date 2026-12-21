@@ -106,6 +106,7 @@ public class MainActivity extends Activity {
     private final ExecutorService cacheDiagnosticsExecutor =
             Executors.newSingleThreadExecutor();
     private final AtomicBoolean cacheDiagnosticsRunning = new AtomicBoolean(false);
+    private final AtomicBoolean activityDestroyed = new AtomicBoolean(false);
     private final Runnable cacheDiagnosticsUpdater = new Runnable() {
         @Override public void run() {
             // Do not let an in-flight refresh reschedule itself after Activity teardown.
@@ -122,6 +123,8 @@ public class MainActivity extends Activity {
                             if (cache != null) {
                                 occupied = cache.getCacheSpace();
                                 for (String key : cache.getKeys()) {
+                                    // Stop an expensive index walk promptly when the Activity is closing.
+                                    if (activityDestroyed.get()) break;
                                     int spanCount = cache.getCachedSpans(key).size();
                                     if (spanCount <= 0) continue;
                                     cachedResources++;
@@ -2499,6 +2502,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        activityDestroyed.set(true);
         invalidateRoomSession();
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
