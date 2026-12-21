@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status, roomInfo, networkSpeed;
+    private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed;
     private final AtomicLong networkBytesWindow = new AtomicLong();
     private final Runnable networkSpeedUpdater = new Runnable() {
         private long lastSampleMs = android.os.SystemClock.elapsedRealtime();
@@ -93,7 +93,9 @@ public class MainActivity extends Activity {
             String value = bytesPerSecond >= 1024 * 1024
                     ? String.format(java.util.Locale.US, "%.2f MB/s", bytesPerSecond / (1024 * 1024))
                     : String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSecond / 1024.0);
-            if (networkSpeed != null) networkSpeed.setText("实时网速  ↓ " + value);
+            String display = "实时网速  ↓ " + value;
+            if (networkSpeed != null) networkSpeed.setText(display);
+            if (fullscreenNetworkSpeed != null) fullscreenNetworkSpeed.setText(display);
             handler.postDelayed(this, 1000);
         }
     };
@@ -232,6 +234,7 @@ public class MainActivity extends Activity {
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) (visibility) -> {
             playerControllerVisible = visibility == View.VISIBLE;
+            updateFullscreenNetworkSpeedVisibility();
             if (!touchLocked) updateTouchLockButtonVisibility();
         });
 
@@ -242,6 +245,25 @@ public class MainActivity extends Activity {
         playerContainer.addView(playerView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
+
+        fullscreenNetworkSpeed = new TextView(this);
+        fullscreenNetworkSpeed.setText("实时网速  ↓ 0 KB/s");
+        fullscreenNetworkSpeed.setTextColor(Color.WHITE);
+        fullscreenNetworkSpeed.setTextSize(13);
+        fullscreenNetworkSpeed.setTypeface(null, android.graphics.Typeface.BOLD);
+        fullscreenNetworkSpeed.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable speedBackground = new GradientDrawable();
+        speedBackground.setColor(0x99000000);
+        speedBackground.setCornerRadius(dp(18));
+        fullscreenNetworkSpeed.setBackground(speedBackground);
+        fullscreenNetworkSpeed.setClickable(false);
+        FrameLayout.LayoutParams speedParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        speedParams.setMargins(0, dp(14), dp(14), 0);
+        playerContainer.addView(fullscreenNetworkSpeed, speedParams);
+        fullscreenNetworkSpeed.setVisibility(View.GONE);
+
         touchLockButton = new Button(this);
         touchLockButton.setText("🔒︎");
         touchLockButton.setTextColor(Color.BLACK);
@@ -529,11 +551,19 @@ public class MainActivity extends Activity {
         applyResponsiveLayout();
     }
 
+    private void updateFullscreenNetworkSpeedVisibility() {
+        if (fullscreenNetworkSpeed != null) {
+            fullscreenNetworkSpeed.setVisibility(
+                    fullscreen && playerControllerVisible ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void enterFullscreen() {
         if (fullscreen) return;
         fullscreen = true;
         setTouchLocked(false);
         applyResponsiveLayout();
+        updateFullscreenNetworkSpeedVisibility();
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
@@ -547,6 +577,7 @@ public class MainActivity extends Activity {
     private void exitFullscreen() {
         if (!fullscreen) return;
         fullscreen = false;
+        updateFullscreenNetworkSpeedVisibility();
         setTouchLocked(false);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
