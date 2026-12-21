@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     // Keep default-network handover decisions in a pure Java state helper.
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status, roomInfo, fullscreenNetworkSpeed, playbackInfo;
+    private TextView status, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
     private float videoFrameRate = -1f;
     private final AtomicLong networkBytesWindow = new AtomicLong();
@@ -333,6 +333,7 @@ public class MainActivity extends Activity {
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) (visibility) -> {
             playerControllerVisible = visibility == View.VISIBLE;
             updateFullscreenNetworkSpeedVisibility();
+            updateFullscreenRoomInfoVisibility();
             updatePlaybackInfoVisibility();
             updateFullscreenAspectButtonVisibility();
             if (!touchLocked) updateTouchLockButtonVisibility();
@@ -368,6 +369,40 @@ public class MainActivity extends Activity {
         speedParams.setMargins(0, dp(14), dp(14), 0);
         playerContainer.addView(fullscreenNetworkSpeed, speedParams);
         fullscreenNetworkSpeed.setVisibility(View.GONE);
+
+        fullscreenRoomInfo = new TextView(this);
+        fullscreenRoomInfo.setTextColor(Color.WHITE);
+        fullscreenRoomInfo.setTextSize(13);
+        fullscreenRoomInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        fullscreenRoomInfo.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable roomOverlayBackground = new GradientDrawable();
+        roomOverlayBackground.setColor(0x99000000);
+        roomOverlayBackground.setCornerRadius(dp(12));
+        fullscreenRoomInfo.setBackground(roomOverlayBackground);
+        fullscreenRoomInfo.setClickable(false);
+        FrameLayout.LayoutParams roomOverlayParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        roomOverlayParams.setMargins(dp(14), dp(14), 0, 0);
+        playerContainer.addView(fullscreenRoomInfo, roomOverlayParams);
+        fullscreenRoomInfo.setVisibility(View.GONE);
+
+        fullscreenSyncInfo = new TextView(this);
+        fullscreenSyncInfo.setTextColor(Color.WHITE);
+        fullscreenSyncInfo.setTextSize(12);
+        fullscreenSyncInfo.setTypeface(null, android.graphics.Typeface.BOLD);
+        fullscreenSyncInfo.setPadding(dp(12), dp(8), dp(12), dp(8));
+        GradientDrawable syncOverlayBackground = new GradientDrawable();
+        syncOverlayBackground.setColor(0x99000000);
+        syncOverlayBackground.setCornerRadius(dp(12));
+        fullscreenSyncInfo.setBackground(syncOverlayBackground);
+        fullscreenSyncInfo.setClickable(false);
+        FrameLayout.LayoutParams syncOverlayParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.START);
+        syncOverlayParams.setMargins(dp(14), dp(60), 0, 0);
+        playerContainer.addView(fullscreenSyncInfo, syncOverlayParams);
+        fullscreenSyncInfo.setVisibility(View.GONE);
 
         playbackInfo = new TextView(this);
         playbackInfo.setText("分辨率 --  ·  码率 --  ·  帧率 --");
@@ -889,6 +924,19 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void updateFullscreenRoomInfoVisibility() {
+        boolean show = fullscreen && playerControllerVisible;
+        if (fullscreenRoomInfo != null) {
+            fullscreenRoomInfo.setVisibility(show && !roomName.isEmpty()
+                    && !role.isEmpty() ? View.VISIBLE : View.GONE);
+        }
+        if (fullscreenSyncInfo != null) {
+            CharSequence message = fullscreenSyncInfo.getText();
+            fullscreenSyncInfo.setVisibility(show && message != null && message.length() > 0
+                    ? View.VISIBLE : View.GONE);
+        }
+    }
+
     private void updateFullscreenAspectButtonVisibility() {
         if (fullscreenAspectButton == null) return;
         boolean landscape = getResources().getConfiguration().orientation
@@ -904,6 +952,7 @@ public class MainActivity extends Activity {
         setTouchLocked(false);
         applyResponsiveLayout();
         updateFullscreenNetworkSpeedVisibility();
+        updateFullscreenRoomInfoVisibility();
         updateFullscreenAspectButtonVisibility();
         configureEdgeToEdgeWindow(true);
         if (android.os.Build.VERSION.SDK_INT >= 20) root.requestApplyInsets();
@@ -914,6 +963,7 @@ public class MainActivity extends Activity {
         if (!fullscreen) return;
         fullscreen = false;
         updateFullscreenNetworkSpeedVisibility();
+        updateFullscreenRoomInfoVisibility();
         updateFullscreenAspectButtonVisibility();
         setTouchLocked(false);
         configureEdgeToEdgeWindow(false);
@@ -1754,7 +1804,12 @@ public class MainActivity extends Activity {
             player.setPlaybackSpeed(speed);
         }
         if (paused) player.pause(); else player.play();
-        status.setText("已同步房间：" + roomName + "（成员）");
+        String syncMessage = "已同步房间：" + roomName + "（成员）";
+        status.setText(syncMessage);
+        if (fullscreenSyncInfo != null) {
+            fullscreenSyncInfo.setText(syncMessage);
+            updateFullscreenRoomInfoVisibility();
+        }
     }
 
 
@@ -2408,7 +2463,9 @@ public class MainActivity extends Activity {
             socket = null;
         }
         status.setText("已退出房间。");
+        if (fullscreenSyncInfo != null) fullscreenSyncInfo.setText("");
         updateRoomInfo(-1);
+        updateFullscreenRoomInfoVisibility();
     }
 
     private void updateRoomInfo(int memberCount) {
@@ -2418,6 +2475,10 @@ public class MainActivity extends Activity {
                 + "  ·  " + roleLabel;
         if (memberCount >= 0) text += "  ·  在线 " + memberCount + " 人";
         roomInfo.setText(text);
+        if (fullscreenRoomInfo != null) {
+            fullscreenRoomInfo.setText(text);
+            updateFullscreenRoomInfoVisibility();
+        }
     }
 
     // Keep the last-used room and password locally. The password is encrypted
