@@ -1279,8 +1279,8 @@ public class MainActivity extends Activity {
             }
         }
         android.util.Log.i("VT_HLS_DIAG", "selected_tracks role="
-                + (roomMaster ? "master" : "member")
-                + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl())
+                + (role == null || role.isEmpty() ? "standalone" : role)
+                + " media=" + safeDiagnosticUrl(player != null && player.getCurrentMediaItem() != null\n                        && player.getCurrentMediaItem().localConfiguration != null\n                        ? player.getCurrentMediaItem().localConfiguration.uri.toString() : "")
                 + " tracks=" + (details.length() == 0 ? "none" : details.toString()));
     }
 
