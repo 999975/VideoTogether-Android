@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "restart-from-run-150" ]
   workflow_dispatch:
 
 permissions:
