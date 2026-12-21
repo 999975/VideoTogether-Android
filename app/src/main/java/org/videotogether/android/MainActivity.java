@@ -1894,7 +1894,7 @@ public class MainActivity extends Activity {
         // 2.5-second threshold indefinitely. Keep the larger lag threshold to
         // avoid unnecessary seeks during normal network and buffering jitter.
         boolean memberAhead = signedDriftMs > 800;
-        boolean memberBehind = signedDriftMs < -2500;
+        boolean memberBehind = signedDriftMs < -1000;
         int syncPlayerState = player.getPlaybackState();
         boolean positionSeekExpected = mediaChanged
                 || (syncPlayerState == Player.STATE_READY && (memberAhead || memberBehind));
