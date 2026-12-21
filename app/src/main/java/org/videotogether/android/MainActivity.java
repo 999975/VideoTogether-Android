@@ -95,10 +95,8 @@ public class MainActivity extends Activity {
     private Runnable playbackRetryTask;
     private ConnectivityManager connectivityManager;
     private ConnectivityManager.NetworkCallback networkCallback;
-    // Track the current default network so a delayed onLost() from the old
-    // network cannot mark a newly connected Wi-Fi/mobile network as offline.
-    private volatile Network playbackNetwork;
-    private boolean networkWasLost = false;
+    // Keep default-network handover decisions in a pure Java state helper.
+    private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private volatile String relayEndpoint = "", relayToken = "";
     private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
@@ -480,20 +478,16 @@ public class MainActivity extends Activity {
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override public void onLost(Network network) {
                 handler.post(() -> {
-                    // Default-network callbacks can arrive late during Wi-Fi/mobile
-                    // handover. Ignore loss notifications for a network that is
-                    // no longer the active default network.
-                    if (playbackNetwork != null && !playbackNetwork.equals(network)) return;
-                    playbackNetwork = null;
-                    networkWasLost = true;
+                    // Ignore delayed loss notifications for an old default network.
+                    if (!playbackNetworkState.onLost(network)) return;
                     if (status != null) status.setText("网络连接已断开，等待网络恢复…");
                 });
             }
 
             @Override public void onAvailable(Network network) {
                 handler.post(() -> {
-                    playbackNetwork = network;
-                    if (networkWasLost && status != null) {
+                    boolean wasWaitingForNetwork = playbackNetworkState.onAvailable(network);
+                    if (wasWaitingForNetwork && status != null) {
                         status.setText("网络已连接，正在确认互联网可用性…");
                     }
                 });
@@ -508,9 +502,7 @@ public class MainActivity extends Activity {
                 }
                 handler.post(() -> {
                     // Only the validated current default network may resume playback.
-                    if (playbackNetwork == null || !playbackNetwork.equals(network)) return;
-                    if (!networkWasLost) return;
-                    networkWasLost = false;
+                    if (!playbackNetworkState.onValidated(network)) return;
                     // onAvailable() can precede actual internet access. Resume the
                     // pending retry only after Android validates this network.
                     if (playbackRetryTask != null && player != null
@@ -1150,7 +1142,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) {
-                    status.setText(networkWasLost
+                    status.setText(playbackNetworkState.isWaitingForNetwork()
                             ? "网络连接已断开，等待网络恢复…"
                             : "正在缓冲视频…");
                 }
@@ -1181,7 +1173,7 @@ public class MainActivity extends Activity {
                             // A scheduled retry must not race ahead of Android's
                             // network-loss callback. Wait without consuming another
                             // attempt; onAvailable() can accelerate this same task.
-                            if (networkWasLost) {
+                            if (playbackNetworkState.isWaitingForNetwork()) {
                                 status.setText("网络尚未恢复，等待连接后继续自动重试…");
                                 handler.postDelayed(this, 2000L);
                                 return;
@@ -2489,7 +2481,7 @@ public class MainActivity extends Activity {
             }
             networkCallback = null;
         }
-        playbackNetwork = null;
+        playbackNetworkState.reset();
         if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
