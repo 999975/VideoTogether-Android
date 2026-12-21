@@ -2124,15 +2124,21 @@ public class MainActivity extends Activity {
         pendingPlaylistRequests.clear();
     }
 
-    private void exitRoom() {
+    // Invalidate the active room session atomically with relay request
+    // registration and response publication before tearing down the socket.
+    private synchronized void invalidateRoomSession() {
         leavingRoom = true;
         socketGeneration++;
+        clearRoomRelayState();
+    }
+
+    private void exitRoom() {
+        invalidateRoomSession();
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         reconnectTask = null;
         role = "";
         roomName = "";
         roomPassword = "";
-        clearRoomRelayState();
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         memberRoomUrl = "";
@@ -2204,8 +2210,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        leavingRoom = true;
-        socketGeneration++;
+        invalidateRoomSession();
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
