@@ -1305,7 +1305,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     socket = webSocket;
-                    syncServerClock();
+                    syncServerClock(generation);
                     reconnectAttempts = 0;
                     if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
                     if ("member".equals(role)) {
@@ -1491,7 +1491,10 @@ public class MainActivity extends Activity {
             // otherwise wrong passwords and missing rooms are silently ignored.
             if (msg.has("errorMessage")) {
                 String error = msg.optString("errorMessage", "未知房间错误");
-                runOnUiThread(() -> status.setText("房间操作失败：" + error));
+                runOnUiThread(() -> {
+                    if (messageGeneration != socketGeneration || leavingRoom) return;
+                    status.setText("房间操作失败：" + error);
+                });
                 return;
             }
             if (!"/room/update".equals(method) && !"/room/join".equals(method)
@@ -1530,15 +1533,16 @@ public class MainActivity extends Activity {
     // Estimate the VideoTogether server clock using a midpoint sample. The
     // request round-trip is accounted for, so ordinary network latency does
     // not become a false clock offset. This is refreshed after each reconnect.
-    private void syncServerClock() {
-        if (http == null) return;
+    private void syncServerClock(int connectionGeneration) {
+        if (http == null || connectionGeneration != socketGeneration || leavingRoom) return;
         // Take several samples and keep the shortest round trip. This reduces
         // midpoint error caused by transient network queueing.
-        syncServerClockSample(0, Long.MAX_VALUE, 0, 0);
+        syncServerClockSample(connectionGeneration, 0, Long.MAX_VALUE, 0, 0);
     }
 
-    private void syncServerClockSample(int sample, long bestRttMs,
+    private void syncServerClockSample(int connectionGeneration, int sample, long bestRttMs,
                                        double bestServerSeconds, long bestMidpointElapsedMs) {
+        if (connectionGeneration != socketGeneration || leavingRoom) return;
         if (sample >= 3) {
             // Do not let an older HTTP sample overwrite a newer WebSocket
             // four-timestamp calibration received while these samples were running.
@@ -1556,7 +1560,7 @@ public class MainActivity extends Activity {
                 .build();
         http.newCall(request).enqueue(new okhttp3.Callback() {
             @Override public void onFailure(okhttp3.Call call, IOException e) {
-                syncServerClockSample(sample + 1, bestRttMs,
+                syncServerClockSample(connectionGeneration, sample + 1, bestRttMs,
                         bestServerSeconds, bestMidpointElapsedMs);
             }
             @Override public void onResponse(okhttp3.Call call, Response response) {
@@ -1576,7 +1580,7 @@ public class MainActivity extends Activity {
                         }
                     }
                 } catch (Exception ignored) { }
-                syncServerClockSample(sample + 1, nextBestRtt,
+                syncServerClockSample(connectionGeneration, sample + 1, nextBestRtt,
                         nextBestServerSeconds, nextBestMidpointElapsedMs);
             }
         });
