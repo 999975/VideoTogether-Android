@@ -46,9 +46,17 @@ public class HlsPlaylistUriResolverTest {
     }
 
     @Test public void rewritesOnlyTheUriAttributeName() {
-        String input = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"relative/key.bin\"\\n";
-        String expected = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"https://cdn.example.net/live/channel/relative/key.bin\"\\n";
+        String input = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"relative/key.bin\"\n";
+        String expected = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"https://cdn.example.net/live/channel/relative/key.bin\"\n";
         assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(input, CDN));
+    }
+
+    @Test public void resolvesMediaAndIFramePlaylistUriAttributes() {
+        String playlist = "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\\\"audio\\\",NAME=\\\"English\\\",URI=\\\"audio/en.m3u8\\\"\\n"
+                + "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=128000,URI=\\\"iframes/low.m3u8\\\"\\n";
+        String expected = "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\\\"audio\\\",NAME=\\\"English\\\",URI=\\\"https://cdn.example.net/live/channel/audio/en.m3u8\\\"\\n"
+                + "#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=128000,URI=\\\"https://cdn.example.net/live/channel/iframes/low.m3u8\\\"\\n";
+        assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
     @Test public void usesEffectiveRedirectUrlAsBaseForTagAttributes() {
