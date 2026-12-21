@@ -1366,20 +1366,32 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 if (!webMode || webView == null) return;
                 if ("master".equals(role)) {
+                    // Search the page and every same-origin iframe. Many catalog sites
+                    // keep the actual HTML5 player one or two frames below the entry page.
                     webView.evaluateJavascript(
-                            "JSON.stringify((()=>{const v=document.querySelector('video');return v?{time:v.currentTime||0,paused:!!v.paused,rate:v.playbackRate||1,ready:v.readyState>0}:null})())",
+                            "JSON.stringify((()=>{let blocked=0,frames=0;function scan(d,depth){if(!d||depth>6)return null;const vs=Array.from(d.querySelectorAll('video'));for(const v of vs){if(v.readyState>0&&v.videoWidth>0)return {time:v.currentTime||0,paused:!!v.paused,rate:v.playbackRate||1,ready:true,width:v.videoWidth,height:v.videoHeight,src:v.currentSrc||v.src||''};}for(const f of Array.from(d.querySelectorAll('iframe,frame'))){frames++;try{const x=scan(f.contentDocument||f.contentWindow.document,depth+1);if(x)return x;}catch(e){blocked++;}}return null;}return {video:scan(document,0),frames:frames,blocked:blocked};})())",
                             value -> {
                                 if (!webMode || value == null || "null".equals(value)) return;
                                 try {
                                     Object parsed = new org.json.JSONTokener(value).nextValue();
-                                    JSONObject state = parsed instanceof JSONObject
+                                    JSONObject result = parsed instanceof JSONObject
                                             ? (JSONObject) parsed
                                             : new JSONObject(String.valueOf(parsed));
-                                    if (state.optBoolean("ready", false)) {
+                                    JSONObject state = result.optJSONObject("video");
+                                    if (state != null && state.optBoolean("ready", false)) {
                                         webCurrentTime = Math.max(0, state.optDouble("time", 0));
                                         webPaused = state.optBoolean("paused", true);
                                         double rate = state.optDouble("rate", 1.0);
                                         webPlaybackRate = rate >= 0.25 && rate <= 4.0 ? rate : 1.0;
+                                        status.setText("已检测到网页视频：" + state.optInt("width") + "×"
+                                                + state.optInt("height") + "，正在同步");
+                                    } else if (result.optInt("blocked", 0) > 0) {
+                                        status.setText("检测到跨域 iframe 播放器，网页安全限制阻止读取进度");
+                                    } else if (result.optInt("frames", 0) > 0) {
+                                        status.setText("已扫描 " + result.optInt("frames")
+                                                + " 个内嵌页面，暂未发现可同步的 HTML5 视频");
+                                    } else {
+                                        status.setText("网页已打开，正在等待 HTML5 视频加载…");
                                     }
                                 } catch (Exception ignored) { }
                             });
@@ -1410,8 +1422,15 @@ public class MainActivity extends Activity {
                 webView.setWebViewClient(new WebViewClient() {
                     @Override public void onPageFinished(WebView view, String loadedUrl) {
                         if (webMode && loadedUrl.equals(webPageUrl)) {
-                            status.setText("已打开房主网页，等待同步视频控件…");
+                            status.setText("已打开房主网页，正在查找内嵌视频播放器…");
                             startWebSyncPolling();
+                            // The first room packet may arrive before the page finishes
+                            // loading. Apply the latest retained host state immediately.
+                            handler.postDelayed(() -> {
+                                if (webMode && webView == view && loadedUrl.equals(webPageUrl)) {
+                                    applyRemoteWebState(webPageUrl, webCurrentTime, webPaused, webPlaybackRate);
+                                }
+                            }, 500);
                         }
                     }
                 });
@@ -1426,7 +1445,10 @@ public class MainActivity extends Activity {
         webPaused = paused;
         webPlaybackRate = rate >= 0.25 && rate <= 4.0 ? rate : 1.0;
         if (webView == null) return;
-        final String script = "(()=>{const v=document.querySelector('video');if(!v||v.readyState<1)return false;try{v.playbackRate="
+        // Apply the room state to the first ready HTML5 video in this page
+        // or a same-origin nested frame. Cross-origin frames remain inaccessible
+        // under the browser security model and are reported by the host poller.
+        final String script = "(()=>{function find(d,depth){if(!d||depth>6)return null;const vs=Array.from(d.querySelectorAll('video'));for(const x of vs){if(x.readyState>0)return x;}for(const f of Array.from(d.querySelectorAll('iframe,frame'))){try{const x=find(f.contentDocument||f.contentWindow.document,depth+1);if(x)return x;}catch(e){}}return null;}const v=find(document,0);if(!v)return false;try{v.playbackRate="
                 + webPlaybackRate + ";if(Math.abs((v.currentTime||0)-" + webCurrentTime
                 + ")>2)v.currentTime=" + webCurrentTime + ";if(" + paused
                 + "){v.pause();}else{const p=v.play();if(p&&p.catch)p.catch(()=>{});}return true;}catch(e){return false;}})()";
