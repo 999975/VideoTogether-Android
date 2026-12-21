@@ -1065,7 +1065,7 @@ public class MainActivity extends Activity {
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
                     playbackRetryTask = null;
                     retryButton.setVisibility(View.GONE);
-                    status.setText("播放就绪；自动预缓存已启用（上限 200 MB）。");
+                    status.setText("播放就绪；播放缓存已启用（上限 200 MB）。");
                 }
                 else if (state == Player.STATE_ENDED) status.setText("播放结束。");
             }
@@ -1108,7 +1108,7 @@ public class MainActivity extends Activity {
                 } else {
                     status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                             (error.getMessage() == null ? "未知错误" : error.getMessage()) +
-                            "。请检查直链、网络或中继设置后手动重试。");
+                            "。请检查直链、网络或房间同步状态后手动重试。");
                 }
             }
         });
