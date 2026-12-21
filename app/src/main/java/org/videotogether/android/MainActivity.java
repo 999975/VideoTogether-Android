@@ -137,6 +137,8 @@ public class MainActivity extends Activity {
     private final Semaphore relayFetchPermits = new Semaphore(4);
     // Track active host-side HLS HTTP calls so room changes can cancel them immediately.
     private final ConcurrentHashMap<okhttp3.Call, Boolean> activeRelayCalls = new ConcurrentHashMap<>();
+    // Avoid duplicate host fetches for identical playlist and segment-URL requests.
+    private final ConcurrentHashMap<String, Boolean> activeRelayRequests = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
@@ -2148,7 +2150,10 @@ public class MainActivity extends Activity {
         final WebSocket requestSocket = socket;
         if (requestGeneration != socketGeneration || requestSocket == null
                 || !"master".equals(role) || leavingRoom) return;
+        final String relayRequestKey = "playlist:" + m3u8Url;
+        if (activeRelayRequests.putIfAbsent(relayRequestKey, Boolean.TRUE) != null) return;
         if (!relayFetchPermits.tryAcquire()) {
+            activeRelayRequests.remove(relayRequestKey);
             runOnUiThread(() -> {
                 if (requestGeneration == socketGeneration && !leavingRoom) {
                     status.setText("HLS 中继请求较多，请稍后重试。");
@@ -2194,6 +2199,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
                 }
             } finally {
+                activeRelayRequests.remove(relayRequestKey);
                 relayFetchPermits.release();
             }
         }).start();
@@ -2205,7 +2211,10 @@ public class MainActivity extends Activity {
         final WebSocket requestSocket = socket;
         if (requestGeneration != socketGeneration || requestSocket == null
                 || !"master".equals(role) || leavingRoom) return;
+        final String relayRequestKey = "segment:" + m3u8Url + "#" + index + "@" + origin;
+        if (activeRelayRequests.putIfAbsent(relayRequestKey, Boolean.TRUE) != null) return;
         if (!relayFetchPermits.tryAcquire()) {
+            activeRelayRequests.remove(relayRequestKey);
             runOnUiThread(() -> {
                 if (requestGeneration == socketGeneration && !leavingRoom) {
                     status.setText("HLS 中继请求较多，请稍后重试。");
@@ -2260,6 +2269,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> status.setText("HLS 分片地址中继失败：" + e.getMessage()));
                 }
             } finally {
+                activeRelayRequests.remove(relayRequestKey);
                 relayFetchPermits.release();
             }
         }).start();
