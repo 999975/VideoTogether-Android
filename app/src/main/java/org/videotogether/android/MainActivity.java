@@ -210,7 +210,7 @@ public class MainActivity extends Activity {
     private volatile boolean leavingRoom = false;
     private Runnable reconnectTask;
     private String roomName = "", roomPassword = "";
-    private final String tempUser = UUID.randomUUID().toString();
+    // Keep the same VideoTogether identity across process restarts so an existing room\n    // continues to recognize this device as its original host.\n    private String tempUser = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
     private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+        super.onCreate(savedInstanceState);\n        loadOrCreateTempUser();
         // Keep the display awake while this Activity is in the foreground.
         // Android automatically restores the user's normal screen timeout when the app is not visible.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -2812,7 +2812,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Keep the last-used room and password locally. The password is encrypted
+    // VideoTogether identifies the room host by tempUser. Persist it across app\n    // process restarts; generating a new UUID on every launch would make the server\n    // reject this device as a different host for an already-existing room.\n    private void loadOrCreateTempUser() {\n        android.content.SharedPreferences identity =\n                getSharedPreferences("room_identity", MODE_PRIVATE);\n        tempUser = identity.getString("temp_user", "");\n        if (tempUser == null || tempUser.isEmpty()) {\n            tempUser = UUID.randomUUID().toString();\n            identity.edit().putString("temp_user", tempUser).commit();\n        }\n    }\n\n    // Keep the last-used room and password locally. The password is encrypted
     // with Android Keystore AES-GCM rather than stored as readable text.
     private void saveRoomCredentials() {
         try {
