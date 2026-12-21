@@ -45,6 +45,12 @@ public class HlsPlaylistUriResolverTest {
         assertEquals(expected, HlsPlaylistUriResolver.resolvePlaylistUris(input, CDN));
     }
 
+    @Test public void rewritesOnlyTheUriAttributeName() {
+        String input = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"relative/key.bin\"\\n";
+        String expected = "#EXT-X-EXAMPLE:NOTURI=\"relative/keep.bin\",URI=\"https://cdn.example.net/live/channel/relative/key.bin\"\\n";
+        assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(input, CDN));
+    }
+
     @Test public void usesEffectiveRedirectUrlAsBaseForTagAttributes() {
         String effective = "https://edge.example.com/a/b/master.m3u8";
         assertEquals("#EXT-X-MAP:URI=\"https://edge.example.com/a/b/init.mp4\"",
