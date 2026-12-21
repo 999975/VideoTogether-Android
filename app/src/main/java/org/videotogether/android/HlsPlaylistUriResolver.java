@@ -6,12 +6,14 @@ import java.util.regex.Pattern;
 
 /** Pure Java HLS playlist URI rewriting, shared by the room relay and unit tests. */
 final class HlsPlaylistUriResolver {
+    private static final Pattern URI_ATTRIBUTE_PATTERN =
+            Pattern.compile("(?i)([:,]\\s*URI\\s*=\\s*\\\")([^\\\"]*)(\\\")");
+
     private HlsPlaylistUriResolver() {}
 
     static String resolveUriAttributes(String content, String baseUrl) {
         if (content == null || content.isEmpty() || baseUrl == null || baseUrl.isEmpty()) return content;
-        Pattern pattern = Pattern.compile("(?i)([:,]\\s*URI\\s*=\\s*\\\")([^\\\"]*)(\\\")");
-        Matcher matcher = pattern.matcher(content);
+        Matcher matcher = URI_ATTRIBUTE_PATTERN.matcher(content);
         StringBuffer result = new StringBuffer();
         URI base;
         try {
