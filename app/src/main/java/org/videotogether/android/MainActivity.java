@@ -212,7 +212,7 @@ public class MainActivity extends Activity {
         playerView = new PlayerView(this);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
-        playerView.setControllerVisibilityListener((visibility) -> {
+        playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) (visibility) -> {
             playerControllerVisible = visibility == View.VISIBLE;
             if (!touchLocked) updateTouchLockButtonVisibility();
         });
