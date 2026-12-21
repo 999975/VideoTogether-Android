@@ -399,8 +399,9 @@ public class MainActivity extends Activity {
         fullscreenSyncInfo.setClickable(false);
         FrameLayout.LayoutParams syncOverlayParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START);
-        syncOverlayParams.setMargins(dp(14), dp(60), 0, 0);
+                Gravity.TOP | Gravity.END);
+        // Keep the sync confirmation on the right, below network and playback details.
+        syncOverlayParams.setMargins(0, dp(106), dp(14), 0);
         playerContainer.addView(fullscreenSyncInfo, syncOverlayParams);
         fullscreenSyncInfo.setVisibility(View.GONE);
 
