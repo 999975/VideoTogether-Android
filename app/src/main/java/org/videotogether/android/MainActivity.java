@@ -2502,7 +2502,6 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(networkSpeedUpdater);
         handler.removeCallbacks(cacheDiagnosticsUpdater);
         cacheInfo = null;
-        cacheDiagnosticsExecutor.shutdownNow();
         if (connectivityManager != null && networkCallback != null) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
@@ -2516,17 +2515,32 @@ public class MainActivity extends Activity {
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
-        if (videoCache != null) {
+        // Release the cache only after any diagnostics scan already queued on
+        // this single-thread executor has finished. This prevents shutdown from
+        // racing getKeys()/getCachedSpans() against SimpleCache.release().
+        final SimpleCache cacheToRelease = videoCache;
+        videoCache = null;
+        if (cacheToRelease != null) {
             try {
-                videoCache.release();
-            } catch (Exception cacheReleaseError) {
-                // Cache cleanup must never crash Activity shutdown.
-                android.util.Log.w("VideoTogether", "Cache release failed during shutdown",
-                        cacheReleaseError);
-            } finally {
-                videoCache = null;
+                cacheDiagnosticsExecutor.execute(() -> {
+                    try {
+                        cacheToRelease.release();
+                    } catch (Exception cacheReleaseError) {
+                        android.util.Log.w("VideoTogether",
+                                "Cache release failed during shutdown", cacheReleaseError);
+                    }
+                });
+            } catch (RejectedExecutionException rejected) {
+                // Defensive fallback: the executor should still be open here.
+                try {
+                    cacheToRelease.release();
+                } catch (Exception cacheReleaseError) {
+                    android.util.Log.w("VideoTogether",
+                            "Cache release failed during shutdown", cacheReleaseError);
+                }
             }
         }
+        cacheDiagnosticsExecutor.shutdown();
         if (http != null) http.dispatcher().executorService().shutdown();
         super.onDestroy();
     }
