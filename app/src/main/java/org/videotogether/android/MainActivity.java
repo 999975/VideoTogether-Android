@@ -239,6 +239,7 @@ public class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         controls.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
+        addPortraitSectionTitle("视频播放");
         urlInput = new EditText(this);
         urlInput.setSingleLine(true);
         urlInput.setHint("视频直链：MP4 / m3u8");
@@ -246,6 +247,7 @@ public class MainActivity extends Activity {
         String lastUrl = getPreferences(MODE_PRIVATE).getString("last_video_url", "");
         if (!lastUrl.isEmpty()) urlInput.setText(lastUrl);
 
+        addPortraitSectionTitle("HLS 中继设置");
         relayUrlInput = new EditText(this);
         relayUrlInput.setSingleLine(true);
         relayUrlInput.setHint("HLS 中继服务器地址（https://...）");
@@ -269,6 +271,7 @@ public class MainActivity extends Activity {
         retryButton.setVisibility(View.GONE);
         controls.addView(retryButton, new LinearLayout.LayoutParams(-1, -2));
 
+        addPortraitSectionTitle("同步房间");
         roomInput = new EditText(this);
         roomInput.setSingleLine(true);
         roomInput.setHint("房间名称");
@@ -442,6 +445,16 @@ public class MainActivity extends Activity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void addPortraitSectionTitle(String value) {
+        TextView heading = new TextView(this);
+        heading.setText(value);
+        heading.setTag("portrait-section");
+        heading.setTextSize(14);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setPadding(dp(2), dp(13), dp(2), dp(7));
+        controls.addView(heading, new LinearLayout.LayoutParams(-1, -2));
     }
 
     // A centered 16:9 viewport used only when the user selects that mode.
@@ -670,7 +683,14 @@ public class MainActivity extends Activity {
             } else if (child instanceof TextView) {
                 TextView label = (TextView) child;
                 if (enabled) {
-                    if (label == status || label == roomInfo) {
+                    if ("portrait-section".equals(label.getTag())) {
+                        label.setBackgroundColor(Color.TRANSPARENT);
+                        label.setTextColor(blue);
+                        label.setTextSize(14);
+                        label.setTypeface(null, android.graphics.Typeface.BOLD);
+                        label.setGravity(Gravity.CENTER_VERTICAL);
+                        label.setPadding(dp(2), dp(13), dp(2), dp(7));
+                    } else if (label == status || label == roomInfo) {
                         GradientDrawable bg = new GradientDrawable();
                         bg.setColor(Color.WHITE);
                         bg.setCornerRadius(dp(13));
@@ -691,6 +711,10 @@ public class MainActivity extends Activity {
                 } else {
                     label.setBackgroundColor(Color.TRANSPARENT);
                     label.setTextColor(Color.BLACK);
+                    if ("portrait-section".equals(label.getTag())) {
+                        label.setTextSize(14);
+                        label.setPadding(0, 0, 0, 0);
+                    }
                     label.setPadding(0, 0, 0, 0);
                     label.setTypeface(null, android.graphics.Typeface.NORMAL);
                     label.setTextSize(label == status ? 13 : (label == roomInfo ? 14 : 22));
