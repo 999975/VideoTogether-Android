@@ -1021,9 +1021,13 @@ public class MainActivity extends Activity {
                 .setCache(videoCache)
                 .setUpstreamDataSourceFactory(roomAwareUpstream)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+        // Never serve HLS playlists from the byte cache: live playlists must be
+        // refreshed, while media segments and ordinary files remain cacheable.
+        DataSource.Factory hlsAwareCacheFactory =
+                () -> new HlsAwareCacheDataSource(cacheFactory, roomAwareUpstream);
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(20000, 60000, 2000, 5000).build();
-        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(cacheFactory)
+        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(hlsAwareCacheFactory)
                 .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5));
         player = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(mediaSourceFactory)
@@ -1544,6 +1548,55 @@ public class MainActivity extends Activity {
     }
 
 
+
+    // Route .m3u8 requests around SimpleCache so live playlists are always
+    // fetched/refreshed; all media segments and non-playlist resources use cache.
+    private final class HlsAwareCacheDataSource implements DataSource {
+        private final DataSource.Factory cachedFactory;
+        private final DataSource.Factory uncachedFactory;
+        private final java.util.ArrayList<TransferListener> listeners = new java.util.ArrayList<>();
+        private DataSource active;
+
+        HlsAwareCacheDataSource(DataSource.Factory cachedFactory, DataSource.Factory uncachedFactory) {
+            this.cachedFactory = cachedFactory;
+            this.uncachedFactory = uncachedFactory;
+        }
+
+        @Override public void addTransferListener(TransferListener listener) {
+            if (listener == null) return;
+            listeners.add(listener);
+            if (active != null) active.addTransferListener(listener);
+        }
+
+        @Override public long open(DataSpec dataSpec) throws IOException {
+            String url = dataSpec.uri.toString();
+            active = isM3u8Url(url)
+                    ? uncachedFactory.createDataSource()
+                    : cachedFactory.createDataSource();
+            for (TransferListener listener : listeners) active.addTransferListener(listener);
+            return active.open(dataSpec);
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            if (active == null) throw new IOException("DataSource 尚未打开");
+            return active.read(buffer, offset, length);
+        }
+
+        @Override public Uri getUri() {
+            return active == null ? null : active.getUri();
+        }
+
+        @Override public Map<String, List<String>> getResponseHeaders() {
+            return active == null ? Collections.emptyMap() : active.getResponseHeaders();
+        }
+
+        @Override public void close() throws IOException {
+            if (active != null) {
+                try { active.close(); }
+                finally { active = null; }
+            }
+        }
+    }
 
     // Members consume playlist text relayed by the room host. Segment bytes
     // still come from the original URLs; this is not a media-byte proxy.
