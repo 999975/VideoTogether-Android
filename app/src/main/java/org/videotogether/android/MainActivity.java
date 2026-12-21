@@ -1354,7 +1354,9 @@ public class MainActivity extends Activity {
                             JSONObject data = new JSONObject();
                             data.put("name", roomName);
                             data.put("password", roomPassword);
-                            sendMessage("/room/join", data);
+                            // Bind the join request to the socket that just opened;
+                            // a room switch must not send old credentials on a new socket.
+                            sendMessageForGeneration("/room/join", data, generation, "member");
                         } catch (Exception ignored) { }
                     } else {
                         sendRoomState(generation);
@@ -1942,7 +1944,12 @@ public class MainActivity extends Activity {
         // Send while holding the same monitor used by reconnect/exit cleanup.
         // A reconnect either happens before registration (rejected) or after
         // registration (and immediately wakes this latch during cleanup).
-        sendMessage("m3u8_req", jsonData("m3u8Url", url));
+        if (!sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", url),
+                requestGeneration, "member")) {
+            pendingPlaylistRequests.remove(url, latch);
+            latch.countDown();
+            return null;
+        }
         return latch;
     }
 
