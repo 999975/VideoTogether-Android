@@ -1329,7 +1329,7 @@ public class MainActivity extends Activity {
             @Override public void onMessage(WebSocket webSocket, String message) {
                 if (generation != socketGeneration || leavingRoom) return;
                 String[] lines = message.split("\\n");
-                for (String line : lines) handleRoomMessage(line);
+                for (String line : lines) handleRoomMessage(line, generation);
             }
             @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
                 runOnUiThread(() -> {
@@ -1448,7 +1448,7 @@ public class MainActivity extends Activity {
         serverClockSynced = true;
     }
 
-    private void handleRoomMessage(String raw) {
+    private void handleRoomMessage(String raw, int messageGeneration) {
         try {
             JSONObject msg = new JSONObject(raw);
             String method = msg.optString("method", "");
@@ -1502,6 +1502,10 @@ public class MainActivity extends Activity {
             if (roomData == null) roomData = data;
             final JSONObject stateData = roomData;
             runOnUiThread(() -> {
+                // A room response can already be queued on the UI thread when
+                // the socket reconnects. Ignore it if it belongs to the old
+                // connection, otherwise stale room state could rewind playback.
+                if (messageGeneration != socketGeneration || leavingRoom) return;
                 int count = stateData.optInt("memberCount", -1);
                 updateRoomInfo(count);
                 if ("member".equals(role)) {
