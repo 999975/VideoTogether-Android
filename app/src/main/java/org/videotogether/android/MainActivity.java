@@ -1449,6 +1449,10 @@ public class MainActivity extends Activity {
     }
 
     private void handleRoomMessage(String raw, int messageGeneration) {
+        // Recheck on the callback thread as well as before dispatch. This keeps
+        // a message from an old socket from updating clock/relay state if a
+        // reconnect happens between the listener's initial check and parsing.
+        if (messageGeneration != socketGeneration || leavingRoom) return;
         try {
             JSONObject msg = new JSONObject(raw);
             String method = msg.optString("method", "");
