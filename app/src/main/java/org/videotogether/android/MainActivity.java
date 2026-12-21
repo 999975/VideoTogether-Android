@@ -24,6 +24,9 @@ import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -79,6 +82,13 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private SimpleCache videoCache;
     private PlayerView playerView;
+    private WebView webView;
+    private boolean webMode = false;
+    private String webPageUrl = "";
+    private double webCurrentTime = 0;
+    private double webPlaybackRate = 1.0;
+    private boolean webPaused = true;
+    private Runnable webSyncTask;
     private FrameLayout playerContainer;
     private Button touchLockButton;
     private TextView fullscreenAspectButton;
@@ -293,6 +303,9 @@ public class MainActivity extends Activity {
         Button play = new Button(this);
         play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
+        Button webPlay = new Button(this);
+        webPlay.setText("网页播放 / 同步网页视频");
+        controls.addView(webPlay, new LinearLayout.LayoutParams(-1, -2));
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
         retryButton.setVisibility(View.GONE);
@@ -464,6 +477,7 @@ public class MainActivity extends Activity {
 
         saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
+        webPlay.setOnClickListener(v -> startWebPage());
         retryButton.setOnClickListener(v -> startVideo());
         // Keep player-surface taps separate from room action buttons.
         create.setOnClickListener(v -> createRoom());
@@ -1293,7 +1307,149 @@ public class MainActivity extends Activity {
         return builder.build();
     }
 
+    private boolean isValidWebUrl(String url) {
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme();
+            return uri.getHost() != null && ("http".equalsIgnoreCase(scheme)
+                    || "https".equalsIgnoreCase(scheme));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void startWebPage() {
+        final String url = urlInput.getText().toString().trim();
+        if (!isValidWebUrl(url)) {
+            status.setText("请输入完整的网页地址（http/https）。");
+            return;
+        }
+        if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
+        playbackRetryTask = null;
+        playbackRetryAttempts = 0;
+        retryButton.setVisibility(View.GONE);
+        webMode = true;
+        webPageUrl = url;
+        webCurrentTime = 0;
+        webPlaybackRate = 1.0;
+        webPaused = true;
+        player.pause();
+        playerView.setVisibility(View.GONE);
+        if (webView == null) {
+            webView = new WebView(this);
+            webView.setBackgroundColor(Color.BLACK);
+            webView.getSettings().setJavaScriptEnabled(true);
+            webView.getSettings().setDomStorageEnabled(true);
+            webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            webView.setWebChromeClient(new WebChromeClient());
+            webView.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView view, String loadedUrl) {
+                    if (!webMode || !loadedUrl.equals(webPageUrl)) return;
+                    status.setText("网页已打开，正在检测 HTML5 视频播放器…");
+                    startWebSyncPolling();
+                }
+            });
+            videoViewport.addView(webView, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        webView.setVisibility(View.VISIBLE);
+        webView.loadUrl(url);
+        getPreferences(MODE_PRIVATE).edit().putString("last_web_page_url", url).apply();
+        enterFullscreen();
+        status.setText("正在打开网页；支持可访问的 HTML5 video 播放器。");
+    }
+
+    private void startWebSyncPolling() {
+        if (webSyncTask != null) handler.removeCallbacks(webSyncTask);
+        webSyncTask = new Runnable() {
+            @Override public void run() {
+                if (!webMode || webView == null) return;
+                if ("master".equals(role)) {
+                    webView.evaluateJavascript(
+                            "JSON.stringify((()=>{const v=document.querySelector('video');return v?{time:v.currentTime||0,paused:!!v.paused,rate:v.playbackRate||1,ready:v.readyState>0}:null})())",
+                            value -> {
+                                if (!webMode || value == null || "null".equals(value)) return;
+                                try {
+                                    Object parsed = new org.json.JSONTokener(value).nextValue();
+                                    JSONObject state = parsed instanceof JSONObject
+                                            ? (JSONObject) parsed
+                                            : new JSONObject(String.valueOf(parsed));
+                                    if (state.optBoolean("ready", false)) {
+                                        webCurrentTime = Math.max(0, state.optDouble("time", 0));
+                                        webPaused = state.optBoolean("paused", true);
+                                        double rate = state.optDouble("rate", 1.0);
+                                        webPlaybackRate = rate >= 0.25 && rate <= 4.0 ? rate : 1.0;
+                                    }
+                                } catch (Exception ignored) { }
+                            });
+                }
+                handler.postDelayed(this, 1000);
+            }
+        };
+        handler.post(webSyncTask);
+    }
+
+    private void applyRemoteWebState(String url, double position, boolean paused, double rate) {
+        if (!isValidWebUrl(url)) return;
+        if (!webMode || !url.equals(webPageUrl)) {
+            webMode = true;
+            webPageUrl = url;
+            webCurrentTime = Math.max(0, position);
+            webPaused = paused;
+            webPlaybackRate = rate >= 0.25 && rate <= 4.0 ? rate : 1.0;
+            player.pause();
+            playerView.setVisibility(View.GONE);
+            if (webView == null) {
+                webView = new WebView(this);
+                webView.setBackgroundColor(Color.BLACK);
+                webView.getSettings().setJavaScriptEnabled(true);
+                webView.getSettings().setDomStorageEnabled(true);
+                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                webView.setWebChromeClient(new WebChromeClient());
+                webView.setWebViewClient(new WebViewClient() {
+                    @Override public void onPageFinished(WebView view, String loadedUrl) {
+                        if (webMode && loadedUrl.equals(webPageUrl)) {
+                            status.setText("已打开房主网页，等待同步视频控件…");
+                            startWebSyncPolling();
+                        }
+                    }
+                });
+                videoViewport.addView(webView, new FrameLayout.LayoutParams(-1, -1));
+            }
+            webView.setVisibility(View.VISIBLE);
+            webView.loadUrl(url);
+            enterFullscreen();
+            return;
+        }
+        webCurrentTime = Math.max(0, position);
+        webPaused = paused;
+        webPlaybackRate = rate >= 0.25 && rate <= 4.0 ? rate : 1.0;
+        if (webView == null) return;
+        final String script = "(()=>{const v=document.querySelector('video');if(!v||v.readyState<1)return false;try{v.playbackRate="
+                + webPlaybackRate + ";if(Math.abs((v.currentTime||0)-" + webCurrentTime
+                + ")>2)v.currentTime=" + webCurrentTime + ";if(" + paused
+                + "){v.pause();}else{const p=v.play();if(p&&p.catch)p.catch(()=>{});}return true;}catch(e){return false;}})()";
+        webView.evaluateJavascript(script, value -> {
+            if (webMode && status != null) {
+                status.setText("true".equals(value)
+                        ? "网页视频已跟随房主同步"
+                        : "网页已打开，暂未检测到可同步的 HTML5 视频");
+            }
+        });
+    }
+
+    private void stopWebMode() {
+        webMode = false;
+        webPageUrl = "";
+        if (webSyncTask != null) handler.removeCallbacks(webSyncTask);
+        webSyncTask = null;
+        if (webView != null) webView.setVisibility(View.GONE);
+        if (playerView != null) playerView.setVisibility(View.VISIBLE);
+    }
+
     private void startVideo() {
+        stopWebMode();
         String url = urlInput.getText().toString().trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
             status.setText("请输入有效的 http/https 视频直链（支持 MP4、HLS、DASH 等格式）。");
@@ -1493,22 +1649,22 @@ public class MainActivity extends Activity {
             JSONObject data = new JSONObject();
             // Sync the media item actually loaded by ExoPlayer, not an
             // editable URL field that may contain an unplayed next video.
-            String url = "";
-            if (player.getCurrentMediaItem() != null
+            String url = webMode ? webPageUrl : "";
+            if (!webMode && player.getCurrentMediaItem() != null
                     && player.getCurrentMediaItem().localConfiguration != null) {
                 url = player.getCurrentMediaItem().localConfiguration.uri.toString();
             }
             data.put("tempUser", tempUser);
             data.put("password", roomPassword);
             data.put("name", roomName);
-            data.put("playbackRate", player.getPlaybackParameters().speed);
-            data.put("currentTime", Math.max(0, player.getCurrentPosition()) / 1000.0);
-            data.put("paused", !player.getPlayWhenReady());
+            data.put("playbackRate", webMode ? webPlaybackRate : player.getPlaybackParameters().speed);
+            data.put("currentTime", webMode ? webCurrentTime : Math.max(0, player.getCurrentPosition()) / 1000.0);
+            data.put("paused", webMode ? webPaused : !player.getPlayWhenReady());
             data.put("url", url);
             data.put("lastUpdateClientTime", System.currentTimeMillis() / 1000.0);
             data.put("duration", player.getDuration() > 0 ? player.getDuration() / 1000.0 : 0);
             data.put("protected", !roomPassword.isEmpty());
-            data.put("videoTitle", "VideoTogether Android");
+            data.put("videoTitle", webMode ? "VideoTogether WebView" : "VideoTogether Android");
             double sendLocalTimestamp = System.currentTimeMillis() / 1000.0;
             lastRoomUpdateSendLocalTimestamp = sendLocalTimestamp;
             lastRoomUpdateSendElapsedMs = android.os.SystemClock.elapsedRealtime();
@@ -1718,6 +1874,12 @@ public class MainActivity extends Activity {
         String remoteM3u8 = data.optString("m3u8Url", "");
         String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
+        if ("VideoTogether WebView".equals(data.optString("videoTitle", ""))) {
+            applyRemoteWebState(remoteUrl, Math.max(0, data.optDouble("currentTime", 0)),
+                    data.optBoolean("paused", true), data.optDouble("playbackRate", 1.0));
+            return;
+        }
+        if (webMode) stopWebMode();
         if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
             lastRequestedM3u8Url = remoteUrl;
             sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
@@ -2509,6 +2671,9 @@ public class MainActivity extends Activity {
         if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
+        if (webSyncTask != null) handler.removeCallbacks(webSyncTask);
+        webSyncTask = null;
+        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         if (player != null) { player.release(); player = null; }
         if (videoCache != null) {
             try {
