@@ -1691,7 +1691,10 @@ public class MainActivity extends Activity {
             lastRoomUpdateSendLocalTimestamp = sendLocalTimestamp;
             lastRoomUpdateSendElapsedMs = android.os.SystemClock.elapsedRealtime();
             data.put("sendLocalTimestamp", sendLocalTimestamp);
-            data.put("m3u8Url", isM3u8Url(url) ? url : "");
+            // Preserve an explicit web-page marker in a room field already carried by the server.
+            // Some room responses omit custom videoTitle fields; members can still
+            // distinguish a webpage from a direct media URL.
+            data.put("m3u8Url", webMode ? "webview:" + url : (isM3u8Url(url) ? url : ""));
             sendMessageForGeneration("/room/update", data, expectedGeneration, "master");
         } catch (Exception e) {
             status.setText("同步房间状态失败：" + e.getMessage());
@@ -1894,13 +1897,22 @@ public class MainActivity extends Activity {
     private void applyRemoteState(JSONObject data, int messageGeneration) {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
-        String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
-        if (remoteUrl.isEmpty()) return;
-        if ("VideoTogether WebView".equals(data.optString("videoTitle", ""))) {
-            applyRemoteWebState(remoteUrl, Math.max(0, data.optDouble("currentTime", 0)),
+        String remoteUrl = data.optString("url", "");
+        // Prefer the explicit marker, while retaining compatibility with older
+        // room snapshots that only preserve the videoTitle field.
+        String remoteWebUrl = "";
+        if (remoteM3u8.startsWith("webview:")) {
+            remoteWebUrl = remoteM3u8.substring("webview:".length());
+        } else if ("VideoTogether WebView".equals(data.optString("videoTitle", ""))) {
+            remoteWebUrl = remoteUrl;
+        }
+        if (!remoteWebUrl.isEmpty()) {
+            applyRemoteWebState(remoteWebUrl, Math.max(0, data.optDouble("currentTime", 0)),
                     data.optBoolean("paused", true), data.optDouble("playbackRate", 1.0));
             return;
         }
+        if (!remoteM3u8.isEmpty()) remoteUrl = remoteM3u8;
+        if (remoteUrl.isEmpty()) return;
         if (webMode) stopWebMode();
         if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
             lastRequestedM3u8Url = remoteUrl;
