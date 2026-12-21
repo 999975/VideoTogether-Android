@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main", "restart-from-run-150" ]
+    branches: [ "main", "restart-from-run-150", "experiment/webview-page-sync" ]
   workflow_dispatch:
 
 permissions:
