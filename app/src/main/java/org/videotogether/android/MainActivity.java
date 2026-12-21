@@ -1895,6 +1895,20 @@ public class MainActivity extends Activity {
         // avoid unnecessary seeks during normal network and buffering jitter.
         boolean memberAhead = signedDriftMs > 800;
         boolean memberBehind = signedDriftMs < -2500;
+        int syncPlayerState = player.getPlaybackState();
+        boolean positionSeekExpected = mediaChanged
+                || (syncPlayerState == Player.STATE_READY && (memberAhead || memberBehind));
+        if (mediaChanged || memberAhead || memberBehind) {
+            android.util.Log.i("VT_ROOM_SYNC", "room_position_sync role=member media="
+                    + safeDiagnosticUrl(remoteUrl)
+                    + " target_ms=" + target
+                    + " actual_ms=" + player.getCurrentPosition()
+                    + " drift_ms=" + signedDriftMs
+                    + " player_state=" + syncPlayerState
+                    + " paused=" + paused
+                    + " playback_rate=" + data.optDouble("playbackRate", 1.0)
+                    + " seek_expected=" + positionSeekExpected);
+        }
         // Always apply the initial host position when a new item is loaded.
         // For an existing item, wait until playback is ready before correcting.
         // While a different source is only a candidate, its timestamp and
