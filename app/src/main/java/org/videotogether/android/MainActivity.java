@@ -656,9 +656,9 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
 
-    // Rebuild only the outer layout when the available screen shape changes.
-    // Portrait keeps a 16:9 video area above scrollable controls; landscape
-    // places controls in a compact side panel and gives the player the rest.
+    // The home screen is a control/settings page only. The Media3 player
+    // surface is attached to the window exclusively while immersive playback
+    // is active, so no empty or embedded player remains on the home screen.
     private void applyResponsiveLayout() {
         if (root == null || controlsScroll == null || playerView == null || playerContainer == null) return;
         root.removeAllViews();
@@ -674,26 +674,12 @@ public class MainActivity extends Activity {
         }
 
         controlsScroll.setVisibility(View.VISIBLE);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, -1));
         int orientation = getResources().getConfiguration().orientation;
-        if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            root.setOrientation(LinearLayout.HORIZONTAL);
-            int screenWidthDp = getResources().getConfiguration().screenWidthDp;
-            int panelWidth = Math.min(dp(340), Math.max(dp(240), dp(screenWidthDp / 3)));
-            root.addView(controlsScroll, new LinearLayout.LayoutParams(panelWidth, -1));
-            root.addView(playerContainer, new LinearLayout.LayoutParams(0, -1, 1f));
-        } else {
-            root.setOrientation(LinearLayout.VERTICAL);
-            int availableWidth = getResources().getDisplayMetrics().widthPixels
-                    - root.getPaddingLeft() - root.getPaddingRight();
-            int videoHeight = Math.max(dp(180),
-                    Math.min(dp(420), Math.round(availableWidth * 9f / 16f)));
-            root.addView(playerContainer, new LinearLayout.LayoutParams(-1, videoHeight));
-            root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        }
         stylePortraitControls(orientation != Configuration.ORIENTATION_LANDSCAPE);
-        playerView.setBackgroundColor(Color.BLACK);
-        // Outside fullscreen, keep the original video fit regardless of the
-        // last landscape-only selection. The saved choice is restored next time.
+        // Keep the player configured for its native fit mode while detached;
+        // startVideo() enters fullscreen and reattaches the same PlayerView.
         applyVideoResizeMode(0);
         updateTouchLockButtonVisibility();
         updateFullscreenAspectButtonVisibility();
