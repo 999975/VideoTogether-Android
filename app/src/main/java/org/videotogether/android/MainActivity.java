@@ -163,7 +163,10 @@ public class MainActivity extends Activity {
                         handler.post(() -> {
                             if (cacheInfo != null && !isFinishing() && !isDestroyed()) {
                                 cacheInfo.setText(String.format(java.util.Locale.US,
-                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\n缓存命中率：%.1f%%  ·  网络读取：%.1f MB\n网络分类：清单 %.1f / 媒体 %.1f / 其他 %.1f MB\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB
+缓存命中率：%.1f%%  ·  网络读取：%.1f MB
+网络分类：清单 %.1f / 媒体 %.1f / 其他 %.1f MB
+缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
                                         occupiedBytes / 1048576.0, hits / 1048576.0,
                                         hitRate, network / 1048576.0,
                                         manifestNetwork / 1048576.0, mediaNetwork / 1048576.0,
@@ -210,7 +213,9 @@ public class MainActivity extends Activity {
     private volatile boolean leavingRoom = false;
     private Runnable reconnectTask;
     private String roomName = "", roomPassword = "";
-    // Keep the same VideoTogether identity across process restarts so an existing room\n    // continues to recognize this device as its original host.\n    private String tempUser = "";
+    // Keep the same VideoTogether identity across process restarts so an existing room
+    // continues to recognize this device as its original host.
+    private String tempUser = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
     private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
@@ -263,7 +268,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);\n        loadOrCreateTempUser();
+        super.onCreate(savedInstanceState);
+        loadOrCreateTempUser();
         // Keep the display awake while this Activity is in the foreground.
         // Android automatically restores the user's normal screen timeout when the app is not visible.
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -2814,7 +2820,20 @@ public class MainActivity extends Activity {
         }
     }
 
-    // VideoTogether identifies the room host by tempUser. Persist it across app\n    // process restarts; generating a new UUID on every launch would make the server\n    // reject this device as a different host for an already-existing room.\n    private void loadOrCreateTempUser() {\n        android.content.SharedPreferences identity =\n                getSharedPreferences("room_identity", MODE_PRIVATE);\n        tempUser = identity.getString("temp_user", "");\n        if (tempUser == null || tempUser.isEmpty()) {\n            tempUser = UUID.randomUUID().toString();\n            identity.edit().putString("temp_user", tempUser).commit();\n        }\n    }\n\n    // Keep the last-used room and password locally. The password is encrypted
+    // VideoTogether identifies the room host by tempUser. Persist it across app
+    // process restarts; generating a new UUID on every launch would make the server
+    // reject this device as a different host for an already-existing room.
+    private void loadOrCreateTempUser() {
+        android.content.SharedPreferences identity =
+                getSharedPreferences("room_identity", MODE_PRIVATE);
+        tempUser = identity.getString("temp_user", "");
+        if (tempUser == null || tempUser.isEmpty()) {
+            tempUser = UUID.randomUUID().toString();
+            identity.edit().putString("temp_user", tempUser).commit();
+        }
+    }
+
+    // Keep the last-used room and password locally. The password is encrypted
     // with Android Keystore AES-GCM rather than stored as readable text.
     private void saveRoomCredentials() {
         try {
