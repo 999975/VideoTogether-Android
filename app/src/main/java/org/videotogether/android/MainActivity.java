@@ -2126,6 +2126,37 @@ public class MainActivity extends Activity {
         return data;
     }
 
+    // HLS tags such as EXT-X-KEY, EXT-X-MAP and EXT-X-MEDIA carry resource
+    // URLs in quoted URI attributes rather than standalone playlist lines.
+    // Make relative attribute URLs absolute against the final URL after redirects,
+    // while preserving the original tag text and leaving invalid values untouched.
+    private String resolveHlsUriAttributes(String content, String baseUrl) {
+        if (content == null || content.isEmpty() || baseUrl == null || baseUrl.isEmpty()) return content;
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "(?i)(URI\\s*=\\s*\\\")([^\\\"]*)(\\\")");
+        java.util.regex.Matcher matcher = pattern.matcher(content);
+        StringBuffer result = new StringBuffer();
+        java.net.URI base;
+        try {
+            base = java.net.URI.create(baseUrl);
+        } catch (IllegalArgumentException e) {
+            return content;
+        }
+        while (matcher.find()) {
+            String value = matcher.group(2);
+            String resolved = value;
+            try {
+                resolved = base.resolve(java.net.URI.create(value)).toString();
+            } catch (IllegalArgumentException ignored) {
+                // Keep malformed or non-standard URI attribute values unchanged.
+            }
+            matcher.appendReplacement(result, java.util.regex.Matcher.quoteReplacement(
+                    matcher.group(1) + resolved + matcher.group(3)));
+        }
+        matcher.appendTail(result);
+        return result.toString();
+    }
+
     // Keep untrusted remote playlists bounded before caching or sending them
     // through the room WebSocket. A playlist larger than 8 MiB is rejected.
     private String readPlaylistBody(okhttp3.ResponseBody body) throws IOException {
@@ -2200,6 +2231,7 @@ public class MainActivity extends Activity {
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
                 JSONObject data = new JSONObject();
+                content = resolveHlsUriAttributes(content, effectivePlaylistUrl);
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
                 JSONObject message = new JSONObject();
