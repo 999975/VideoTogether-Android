@@ -1291,6 +1291,11 @@ public class MainActivity extends Activity {
 
     private void connectSocketInternal() {
         final int generation = ++socketGeneration;
+        // Wake playlist loads waiting on the previous socket immediately.
+        // Their generation check will reject the stale result instead of
+        // holding Media3's loading thread until the 12-second timeout.
+        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
+        pendingPlaylistRequests.clear();
         WebSocket previous = socket;
         socket = null;
         if (previous != null) previous.cancel();
