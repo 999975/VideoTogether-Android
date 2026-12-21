@@ -1080,7 +1080,11 @@ public class MainActivity extends Activity {
                         playbackRetryTask = null;
                         if (player == null || player.getCurrentMediaItem() == null) return;
                         status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
-                        player.seekTo(resumePosition);
+                        // Live HLS has a moving playback window; do not seek it
+                        // to an old absolute position after a reconnect.
+                        if (!player.isCurrentMediaItemLive()) {
+                            player.seekTo(resumePosition);
+                        }
                         player.prepare();
                         if (resumePlayback) player.play(); else player.pause();
                     };
