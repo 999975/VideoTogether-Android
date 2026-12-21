@@ -1512,14 +1512,19 @@ public class MainActivity extends Activity {
                 return;
             }
             if ("m3u8_resp".equals(method) && relayData != null) {
+                // A reconnect can occur after the method's initial generation
+                // check but before this response mutates the relay cache.
+                if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
                 if (!requestedUrl.isEmpty() && !content.isEmpty()) cacheM3u8Content(requestedUrl, content);
+                if (messageGeneration != socketGeneration || leavingRoom) return;
                 CountDownLatch waiting = pendingPlaylistRequests.get(requestedUrl);
                 if (waiting != null) waiting.countDown();
                 return;
             }
             if ("url_resp".equals(method) && relayData != null) {
+                if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
                 String origin = relayData.optString("origin", "");
                 String real = relayData.optString("real", "");
                 if (!origin.isEmpty() && !real.isEmpty()) realUrlCache.put(origin, real);
