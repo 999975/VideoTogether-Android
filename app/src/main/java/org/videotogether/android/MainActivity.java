@@ -1305,13 +1305,19 @@ public class MainActivity extends Activity {
         status.setText("正在加入房间…");
     }
 
-    private void connectSocket() {
-        // A user-initiated create/join starts a new room session. Clear relay
-        // state here, not in connectSocketInternal(), which is also used by
-        // automatic reconnects and must preserve the current room playback.
+    // Start a user-requested room session by invalidating callbacks from the
+    // previous session before making the new session eligible for messages.
+    private synchronized void prepareNewRoomSession() {
+        socketGeneration++;
         clearRoomRelayState();
         memberRoomUrl = "";
         leavingRoom = false;
+    }
+
+    private void connectSocket() {
+        // Automatic reconnects use connectSocketInternal() directly and retain
+        // the current room; only an explicit create/join resets room relay state.
+        prepareNewRoomSession();
         reconnectAttempts = 0;
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         connectSocketInternal();
