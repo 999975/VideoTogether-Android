@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:yl_player/yl_player.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 import 'room_client.dart';
 
@@ -48,6 +50,9 @@ class _PlayerPageState extends State<PlayerPage> {
   StreamSubscription<YlPlayerState>? _playerStateSubscription;
   late final Future<YlPlayerController> _playerFuture;
   YlPlaybackSession? _session;
+  WebViewController? _webController;
+  Timer? _webSyncTimer;
+  bool _webMode = false;
   bool _busy = false;
   bool _playing = false;
   bool _roomConnecting = false;
@@ -100,6 +105,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _generation++;
+    _webSyncTimer?.cancel();
     _url.dispose();
     _roomName.dispose();
     _roomPassword.dispose();
@@ -162,6 +168,89 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  bool _isWebEntry(Uri uri) {
+    final path = uri.path.toLowerCase();
+    return path == '/play' || path.endsWith('/play');
+  }
+
+  Future<void> _startWebPlayback(Uri uri, String raw, int generation) async {
+    _webSyncTimer?.cancel();
+    final controller = WebViewController();
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setBackgroundColor(const Color(0xFF000000));
+    await controller.loadRequest(uri);
+    if (!mounted || generation != _generation) return;
+    _webController = controller;
+    _webMode = true;
+    _session = null;
+    _currentUrl = raw;
+    _playing = true;
+    _busy = false;
+    _status = '网页播放器已打开；正在检测视频控件';
+    if (_roomState?.role == VideoTogetherRoomRole.host) {
+      _roomClient.updatePlayback(url: raw, currentTime: 0, paused: false);
+      _webSyncTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => unawaited(_syncWebHostState()),
+      );
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _syncWebHostState() async {
+    final controller = _webController;
+    if (controller == null || _roomState?.role != VideoTogetherRoomRole.host) return;
+    try {
+      final result = await controller.runJavaScriptReturningResult(
+        "JSON.stringify((()=>{const v=document.querySelector('video');return v?{time:v.currentTime||0,paused:v.paused,rate:v.playbackRate||1,ready:v.readyState>0}:null})())",
+      );
+      final value = jsonDecode(result.toString());
+      if (value is Map && value['ready'] == true) {
+        _roomClient.updatePlayback(
+          url: _currentUrl,
+          currentTime: (value['time'] as num?)?.toDouble() ?? 0,
+          paused: value['paused'] == true,
+          playbackRate: (value['rate'] as num?)?.toDouble() ?? 1,
+        );
+      }
+    } catch (_) {
+      // A page may not expose a same-origin HTML5 video element.
+    }
+  }
+
+  Future<void> _applyWebRemotePlayback(VideoTogetherRoomState state) async {
+    final uri = Uri.tryParse(state.videoUrl);
+    if (uri == null) return;
+    if (_webController == null || _currentUrl != state.videoUrl || !_webMode) {
+      final controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setBackgroundColor(const Color(0xFF000000));
+      await controller.loadRequest(uri);
+      if (!mounted) return;
+      _webController = controller;
+      _webMode = true;
+      _session = null;
+      _currentUrl = state.videoUrl;
+      if (mounted) setState(() {
+        _url.text = state.videoUrl;
+        _status = '已打开房主网页，正在等待视频控件';
+      });
+    }
+    final controller = _webController;
+    if (controller == null) return;
+    final time = state.currentTime.toStringAsFixed(3);
+    final rate = state.playbackRate.toStringAsFixed(3);
+    final paused = state.paused ? 'true' : 'false';
+    final script = "(()=>{const v=document.querySelector('video');if(!v)return false;try{v.playbackRate=$rate;if(Math.abs((v.currentTime||0)-$time)>1.8)v.currentTime=$time;if($paused){v.pause();}else{const p=v.play();if(p&&p.catch)p.catch(()=>{});}return true;}catch(e){return false;}})()";
+    final applied = await controller.runJavaScriptReturningResult(script);
+    if (mounted) setState(() {
+      _playing = !state.paused;
+      _status = applied.toString() == 'true'
+          ? '已同步网页视频状态'
+          : '网页已打开，但暂未找到可控制的视频元素';
+    });
+  }
+
   Future<void> _load(YlPlayerController player) async {
     final raw = _url.text.trim();
     final uri = Uri.tryParse(raw);
@@ -176,6 +265,13 @@ class _PlayerPageState extends State<PlayerPage> {
     _currentUrl = raw;
     _setStatus('正在连接视频源…', busy: true);
     try {
+      if (_isWebEntry(uri)) {
+        await _startWebPlayback(uri, raw, generation);
+        return;
+      }
+      _webSyncTimer?.cancel();
+      _webController = null;
+      _webMode = false;
       final session = await player.load(
         YlNetworkSource(uri, intent: YlStreamIntent.onDemand),
         options: const YlLoadOptions(
@@ -231,8 +327,14 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _applyingRemotePlayback = true;
     try {
+      if (_isWebEntry(Uri.parse(state.videoUrl))) {
+        await _applyWebRemotePlayback(state);
+        return;
+      }
       final player = await _playerFuture;
-      if (_currentUrl != state.videoUrl || _session == null) {
+      if (_currentUrl != state.videoUrl || _session == null || _webMode) {
+        _webMode = false;
+        _webController = null;
         _url.text = state.videoUrl;
         final uri = Uri.tryParse(state.videoUrl);
         if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
@@ -277,6 +379,15 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _togglePlayback() async {
+    if (_webMode && _webController != null) {
+      try {
+        final action = _playing ? 'pause()' : 'play()';
+        await _webController!.runJavaScript("(()=>{const v=document.querySelector('video');if(!v)return false;const p=v.$action;if(p&&p.catch)p.catch(()=>{});return true;})()");
+        if (!mounted) return;
+        setState(() { _playing = !_playing; _status = _playing ? '正在播放网页视频' : '网页视频已暂停'; });
+      } catch (error) { _setStatus('网页播放控制失败：$error'); }
+      return;
+    }
     final session = _session;
     if (session == null) return;
     try {
@@ -298,6 +409,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _stop(YlPlayerController player) async {
     final generation = ++_generation;
     try {
+      _webSyncTimer?.cancel();
+      _webSyncTimer = null;
+      _webController = null;
+      _webMode = false;
       await player.stop();
       if (!mounted || generation != _generation) return;
       setState(() {
@@ -345,7 +460,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             ),
                           ),
                         ),
-                        const Text('Flutter · yl_player',
+                        const Text('Flutter · WebView / yl_player',
                             style: TextStyle(color: Colors.white54)),
                       ],
                     ),
@@ -451,12 +566,15 @@ class _PlayerPageState extends State<PlayerPage> {
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              YlPlayerView(
-                                controller: player,
-                                placeholder: const Center(
-                                  child: CircularProgressIndicator(),
+                              if (_webMode && _webController != null)
+                                WebViewWidget(controller: _webController!)
+                              else
+                                YlPlayerView(
+                                  controller: player,
+                                  placeholder: const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
                                 ),
-                              ),
                               if (_busy)
                                 const Center(
                                   child: CircularProgressIndicator(),
@@ -476,7 +594,7 @@ class _PlayerPageState extends State<PlayerPage> {
                           controller: _url,
                           keyboardType: TextInputType.url,
                           decoration: InputDecoration(
-                            hintText: '粘贴视频直链（MP4 / M3U8）',
+                            hintText: '粘贴 MP4 / M3U8 或网页播放链接',
                             filled: true,
                             fillColor: const Color(0xFF182235),
                             border: OutlineInputBorder(
