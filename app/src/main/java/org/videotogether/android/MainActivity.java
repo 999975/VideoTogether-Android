@@ -1252,10 +1252,12 @@ public class MainActivity extends Activity {
                 status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                         (error.getMessage() == null ? "未知错误" : error.getMessage()) +
                         "。正在检查是否可以自动恢复…");
-                // Retry transient Media3 I/O failures a limited number of times.
-                // Keep the current position and play/pause intent; never loop forever.
-                boolean isRetryableNetworkError = isRetryableNetworkPlaybackError(error);
-                if (isRetryableNetworkError && playbackRetryAttempts < 2 && player != null) {
+                // Retry a failed current item a limited number of times, including
+                // media-source/parser failures that are not classified as network I/O.
+                // A bounded retry also gives temporary CDN/HLS playlist faults a chance
+                // to recover without creating an endless reload loop.
+                if (playbackRetryAttempts < 2 && player != null
+                        && player.getCurrentMediaItem() != null) {
                     final long resumePosition = Math.max(0, player.getCurrentPosition());
                     final boolean resumePlayback = player.getPlayWhenReady();
                     final int attempt = ++playbackRetryAttempts;
@@ -1272,7 +1274,12 @@ public class MainActivity extends Activity {
                             }
                             playbackRetryTask = null;
                             if (player == null || player.getCurrentMediaItem() == null) return;
-                            status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
+                            status.setText("播放异常，正在自动重新加载（第 " + attempt + "/2 次）…");
+                            logHlsDiagnostic("playback_auto_reload role="
+                                    + (role == null || role.isEmpty() ? "standalone" : role)
+                                    + " attempt=" + attempt
+                                    + " error_code=" + error.errorCode
+                                    + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
                             // Live HLS has a moving playback window; do not seek it
                             // to an old absolute position after a reconnect.
                             if (!player.isCurrentMediaItemLive()) {
@@ -1284,9 +1291,14 @@ public class MainActivity extends Activity {
                     };
                     handler.postDelayed(playbackRetryTask, attempt * 2000L);
                 } else {
+                    logHlsDiagnostic("playback_auto_reload_exhausted role="
+                            + (role == null || role.isEmpty() ? "standalone" : role)
+                            + " attempts=" + playbackRetryAttempts
+                            + " error_code=" + error.errorCode
+                            + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
                     status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                             (error.getMessage() == null ? "未知错误" : error.getMessage()) +
-                            "。请检查直链、网络或房间同步状态后手动重试。");
+                            "。自动重试已用完，请检查视频地址或网络后手动重试。");
                 }
             }
         });
