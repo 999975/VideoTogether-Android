@@ -10,6 +10,7 @@ permissions:
   contents: read
 
 # Rebuild after removing home-screen live network speed.
+# Rebuild after linking room status overlays to fullscreen controller visibility.
 jobs:
   build:
     runs-on: ubuntu-latest
