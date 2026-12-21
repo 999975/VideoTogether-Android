@@ -2375,7 +2375,7 @@ public class MainActivity extends Activity {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             // Let Android Keystore generate the IV. The key is configured to
             // require randomized encryption and rejects caller-supplied IVs.
-            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey());
+            cipher.init(Cipher.ENCRYPT_MODE, roomEncryptionKey());
             byte[] encrypted = cipher.doFinal(values.toString().getBytes(StandardCharsets.UTF_8));
             byte[] iv = cipher.getIV();
             byte[] all = new byte[iv.length + encrypted.length];
@@ -2400,7 +2400,7 @@ public class MainActivity extends Activity {
             byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
             byte[] encrypted = java.util.Arrays.copyOfRange(all, 12, all.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+            cipher.init(Cipher.DECRYPT_MODE, roomEncryptionKey(), new GCMParameterSpec(128, iv));
             JSONObject values = new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
             roomInput.setText(values.optString("name", ""));
             passwordInput.setText(values.optString("password", ""));
