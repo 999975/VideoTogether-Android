@@ -2,6 +2,7 @@ package org.videotogether.android;
 
 import android.app.Activity;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.os.Bundle;
@@ -290,6 +291,7 @@ public class MainActivity extends Activity {
         root.removeAllViews();
 
         if (fullscreen) {
+            stylePortraitControls(false);
             root.setOrientation(LinearLayout.VERTICAL);
             controlsScroll.setVisibility(View.GONE);
             updateTouchLockButtonVisibility();
@@ -314,9 +316,108 @@ public class MainActivity extends Activity {
             root.addView(playerContainer, new LinearLayout.LayoutParams(-1, videoHeight));
             root.addView(controlsScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         }
+        stylePortraitControls(orientation != Configuration.ORIENTATION_LANDSCAPE);
         playerView.setBackgroundColor(Color.BLACK);
         playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         updateTouchLockButtonVisibility();
+    }
+
+    // Visual-only styling for the portrait control panel. The player surface,
+    // fullscreen path and landscape layout are deliberately left untouched.
+    private void stylePortraitControls(boolean enabled) {
+        if (controls == null) return;
+        int horizontal = enabled ? dp(16) : 0;
+        int vertical = enabled ? dp(14) : 0;
+        controls.setPadding(horizontal, vertical, horizontal, vertical);
+        controls.setBackgroundColor(enabled ? Color.rgb(246, 248, 252) : Color.WHITE);
+        for (int i = 0; i < controls.getChildCount(); i++) {
+            View child = controls.getChildAt(i);
+            if (child instanceof EditText) {
+                EditText field = (EditText) child;
+                if (enabled) {
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(Color.WHITE);
+                    bg.setCornerRadius(dp(12));
+                    bg.setStroke(dp(1), Color.rgb(220, 226, 235));
+                    field.setBackground(bg);
+                    field.setPadding(dp(14), dp(11), dp(14), dp(11));
+                    field.setTextColor(Color.rgb(35, 43, 56));
+                    field.setHintTextColor(Color.rgb(137, 147, 163));
+                } else {
+                    field.setBackgroundResource(android.R.drawable.edit_text);
+                    field.setPadding(dp(4), dp(2), dp(4), dp(2));
+                }
+            } else if (child instanceof Button) {
+                Button button = (Button) child;
+                if (enabled) {
+                    boolean primary = "播放视频（自动预缓存）".contentEquals(button.getText());
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setColor(primary ? Color.rgb(39, 104, 220) : Color.WHITE);
+                    bg.setCornerRadius(dp(12));
+                    if (!primary) bg.setStroke(dp(1), Color.rgb(218, 225, 236));
+                    button.setBackground(bg);
+                    button.setTextColor(primary ? Color.WHITE : Color.rgb(48, 61, 80));
+                    button.setAllCaps(false);
+                    button.setMinHeight(dp(46));
+                } else {
+                    button.setBackgroundResource(android.R.drawable.btn_default);
+                    button.setTextColor(Color.BLACK);
+                }
+            } else if (child instanceof TextView) {
+                TextView label = (TextView) child;
+                if (enabled) {
+                    label.setTextColor(Color.rgb(67, 79, 98));
+                    if (label == status || label == roomInfo) {
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setColor(Color.WHITE);
+                        bg.setCornerRadius(dp(10));
+                        bg.setStroke(dp(1), Color.rgb(230, 234, 241));
+                        label.setBackground(bg);
+                        label.setPadding(dp(12), dp(10), dp(12), dp(10));
+                    } else if (i == 0) {
+                        label.setTextColor(Color.rgb(27, 39, 58));
+                        label.setTextSize(23);
+                        label.setPadding(0, dp(4), 0, dp(16));
+                        label.setTypeface(null, android.graphics.Typeface.BOLD);
+                    }
+                } else {
+                    label.setBackgroundColor(Color.TRANSPARENT);
+                    label.setTextColor(Color.BLACK);
+                    label.setPadding(0, 0, 0, 0);
+                }
+            } else if (child instanceof LinearLayout) {
+                LinearLayout row = (LinearLayout) child;
+                for (int j = 0; j < row.getChildCount(); j++) {
+                    View item = row.getChildAt(j);
+                    if (item instanceof Button) {
+                        Button button = (Button) item;
+                        if (enabled) {
+                            GradientDrawable bg = new GradientDrawable();
+                            bg.setColor(Color.WHITE);
+                            bg.setCornerRadius(dp(11));
+                            bg.setStroke(dp(1), Color.rgb(218, 225, 236));
+                            button.setBackground(bg);
+                            button.setTextColor(Color.rgb(48, 61, 80));
+                            button.setAllCaps(false);
+                            button.setMinHeight(dp(44));
+                        } else {
+                            button.setBackgroundResource(android.R.drawable.btn_default);
+                            button.setTextColor(Color.BLACK);
+                        }
+                    }
+                }
+            }
+            if (enabled && child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                lp.bottomMargin = dp(9);
+                if (child == controls.getChildAt(0)) lp.bottomMargin = dp(12);
+                child.setLayoutParams(lp);
+            } else if (!enabled && child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+                lp.bottomMargin = 0;
+                child.setLayoutParams(lp);
+            }
+        }
     }
 
     private final Runnable hideTouchLockButton = () -> {
