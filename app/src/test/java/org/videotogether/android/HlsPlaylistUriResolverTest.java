@@ -59,6 +59,17 @@ public class HlsPlaylistUriResolverTest {
         assertEquals(expected, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
     }
 
+    @Test public void preservesMalformedUriAttributeValues() {
+        String playlist = "#EXT-X-KEY:METHOD=AES-128,URI=\"http://[invalid\"\\n";
+        assertEquals(playlist, HlsPlaylistUriResolver.resolveUriAttributes(playlist, CDN));
+    }
+
+    @Test public void preservesContentWhenBaseUrlIsInvalid() {
+        String playlist = "#EXT-X-MAP:URI=\"init.mp4\"";
+        assertEquals(playlist, HlsPlaylistUriResolver.resolveUriAttributes(playlist, "https://[invalid"));
+        assertEquals(playlist, HlsPlaylistUriResolver.resolvePlaylistUris(playlist, "https://[invalid"));
+    }
+
     @Test public void usesEffectiveRedirectUrlAsBaseForTagAttributes() {
         String effective = "https://edge.example.com/a/b/master.m3u8";
         assertEquals("#EXT-X-MAP:URI=\"https://edge.example.com/a/b/init.mp4\"",
