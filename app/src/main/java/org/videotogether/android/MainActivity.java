@@ -1475,7 +1475,11 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void handleRoomClockReply(JSONObject data) {
+    private synchronized void handleRoomClockReply(JSONObject data, int messageGeneration) {
+        // Clock calibration must be published under the same session lock as
+        // generation changes, otherwise an old socket reply can overwrite the
+        // new room's server-clock anchor after its initial callback check.
+        if (messageGeneration != socketGeneration || leavingRoom) return;
         // The official server echoes T1 and supplies server receive/send times (T2/T3).
         double t1 = data.optDouble("sendLocalTimestamp", 0);
         double t2 = data.optDouble("receiveServerTimestamp", 0);
@@ -1507,7 +1511,7 @@ public class MainActivity extends Activity {
             String method = msg.optString("method", "");
             JSONObject relayData = msg.optJSONObject("data");
             if ("replay_timestamp".equals(method) && relayData != null) {
-                handleRoomClockReply(relayData);
+                handleRoomClockReply(relayData, messageGeneration);
                 return;
             }
             if ("m3u8_req".equals(method) && relayData != null) {
@@ -1596,7 +1600,7 @@ public class MainActivity extends Activity {
         syncServerClockSample(connectionGeneration, 0, Long.MAX_VALUE, 0, 0);
     }
 
-    private void syncServerClockSample(int connectionGeneration, int sample, long bestRttMs,
+    private synchronized void syncServerClockSample(int connectionGeneration, int sample, long bestRttMs,
                                        double bestServerSeconds, long bestMidpointElapsedMs) {
         if (connectionGeneration != socketGeneration || leavingRoom) return;
         if (sample >= 3) {
