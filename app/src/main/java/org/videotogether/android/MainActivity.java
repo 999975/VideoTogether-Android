@@ -474,10 +474,24 @@ public class MainActivity extends Activity {
 
             @Override public void onAvailable(Network network) {
                 handler.post(() -> {
+                    if (networkWasLost && status != null) {
+                        status.setText("网络已连接，正在确认互联网可用性…");
+                    }
+                });
+            }
+
+            @Override public void onCapabilitiesChanged(
+                    Network network, android.net.NetworkCapabilities capabilities) {
+                if (capabilities == null
+                        || !capabilities.hasCapability(
+                                android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    return;
+                }
+                handler.post(() -> {
                     if (!networkWasLost) return;
                     networkWasLost = false;
-                    // Only accelerate an already scheduled I/O recovery. Do not
-                    // restart healthy playback or create an unbounded retry loop.
+                    // onAvailable() can precede actual internet access. Resume the
+                    // pending retry only after Android validates this network.
                     if (playbackRetryTask != null && player != null
                             && player.getCurrentMediaItem() != null) {
                         handler.removeCallbacks(playbackRetryTask);
@@ -486,7 +500,7 @@ public class MainActivity extends Activity {
                         pendingRetry.run();
                     } else if (status != null && retryButton != null
                             && retryButton.getVisibility() == View.VISIBLE) {
-                        status.setText("网络已恢复；可点击“重新加载视频”继续播放。");
+                        status.setText("互联网连接已恢复；可点击“重新加载视频”继续播放。");
                     }
                 });
             }
