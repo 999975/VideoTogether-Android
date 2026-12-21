@@ -1889,10 +1889,9 @@ public class MainActivity extends Activity {
         }
         long target = (long) (roomPosition * 1000);
         long signedDriftMs = player.getCurrentPosition() - target;
-        // Correct a member that runs ahead more promptly than one that trails:
-        // a persistent lead is otherwise allowed to remain below the symmetric
-        // 2.5-second threshold indefinitely. Keep the larger lag threshold to
-        // avoid unnecessary seeks during normal network and buffering jitter.
+        // Correct a member that runs ahead more promptly than one that trails.
+        // Keep the 1-second lag threshold to avoid unnecessary seeks during
+        // normal network and buffering jitter while correcting persistent drift.
         boolean memberAhead = signedDriftMs > 800;
         boolean memberBehind = signedDriftMs < -1000;
         int syncPlayerState = player.getPlaybackState();
