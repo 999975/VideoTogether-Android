@@ -1263,18 +1263,40 @@ public class MainActivity extends Activity {
                 && player.getCurrentMediaItem() != null ? View.VISIBLE : View.GONE);
     }
 
+    private boolean isDashUrl(String url) {
+        if (url == null) return false;
+        String path = android.net.Uri.parse(url).getPath();
+        return path != null && path.toLowerCase(java.util.Locale.ROOT).endsWith(".mpd");
+    }
+
+    private boolean isSmoothStreamingUrl(String url) {
+        if (url == null) return false;
+        String path = android.net.Uri.parse(url).getPath();
+        if (path == null) return false;
+        path = path.toLowerCase(java.util.Locale.ROOT);
+        return path.endsWith(".ism") || path.endsWith(".isml")
+                || path.endsWith("/manifest");
+    }
+
     private MediaItem buildMediaItem(String url) {
         MediaItem.Builder builder = new MediaItem.Builder().setUri(url);
         // Signed HLS URLs often carry query parameters; infer the playlist type
         // from the URL path so Media3 does not mistake it for a progressive file.
-        if (isM3u8Url(url)) builder.setMimeType(MimeTypes.APPLICATION_M3U8);
+        // Infer adaptive streaming types from the URL path, ignoring signed query parameters.
+        if (isM3u8Url(url)) {
+            builder.setMimeType(MimeTypes.APPLICATION_M3U8);
+        } else if (isDashUrl(url)) {
+            builder.setMimeType(MimeTypes.APPLICATION_MPD);
+        } else if (isSmoothStreamingUrl(url)) {
+            builder.setMimeType(MimeTypes.APPLICATION_SS);
+        }
         return builder.build();
     }
 
     private void startVideo() {
         String url = urlInput.getText().toString().trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
-            status.setText("请输入有效的 http/https MP4 或 m3u8 视频直链。");
+            status.setText("请输入有效的 http/https 视频直链（支持 MP4、HLS、DASH 等格式）。");
             return;
         }
         getPreferences(MODE_PRIVATE).edit().putString("last_video_url", url).apply();
@@ -1779,7 +1801,8 @@ public class MainActivity extends Activity {
 
         @Override public long open(DataSpec dataSpec) throws IOException {
             String url = dataSpec.uri.toString();
-            active = isM3u8Url(url)
+            // Adaptive manifests can be live/dynamic; always fetch them fresh.
+            active = (isM3u8Url(url) || isDashUrl(url) || isSmoothStreamingUrl(url))
                     ? uncachedFactory.createDataSource()
                     : cachedFactory.createDataSource();
             for (TransferListener listener : listeners) active.addTransferListener(listener);
