@@ -52,7 +52,6 @@ import java.io.File;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
-import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -61,11 +60,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Semaphore;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import javax.crypto.Cipher;
@@ -93,7 +89,7 @@ public class MainActivity extends Activity {
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
     private boolean fullscreen = false;
-    private EditText urlInput, roomInput, passwordInput;
+    private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
     private int playbackRetryAttempts = 0;
     private Runnable playbackRetryTask;
@@ -101,91 +97,8 @@ public class MainActivity extends Activity {
     private ConnectivityManager.NetworkCallback networkCallback;
     // Keep default-network handover decisions in a pure Java state helper.
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
-    private TextView status, cacheInfo, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
-    private final ArrayDeque<String> hlsDiagnosticEntries = new ArrayDeque<>();
-    private static final int MAX_HLS_DIAGNOSTIC_ENTRIES = 300;
-    private final AtomicLong cacheHitBytes = new AtomicLong();
-    private final AtomicLong networkBytesTotal = new AtomicLong();
-    private final AtomicLong networkManifestBytes = new AtomicLong();
-    private final AtomicLong networkMediaBytes = new AtomicLong();
-    private final AtomicLong networkOtherBytes = new AtomicLong();
-    // Cache index scans can be expensive on large HLS sessions; keep them off the UI thread.
-    private final ExecutorService cacheDiagnosticsExecutor =
-            Executors.newSingleThreadExecutor();
-    private final AtomicBoolean cacheDiagnosticsRunning = new AtomicBoolean(false);
-    private final AtomicBoolean activityDestroyed = new AtomicBoolean(false);
-    private final Runnable cacheDiagnosticsUpdater = new Runnable() {
-        @Override public void run() {
-            // Do not let an in-flight refresh reschedule itself after Activity teardown.
-            if (isFinishing() || isDestroyed()) return;
-            if (cacheInfo != null && cacheDiagnosticsRunning.compareAndSet(false, true)) {
-                final SimpleCache cache = videoCache;
-                try {
-                    cacheDiagnosticsExecutor.execute(() -> {
-                        long occupied = 0;
-                        int cachedResources = 0;
-                        int cachedSpans = 0;
-                        int mediaResources = 0;
-                        try {
-                            if (cache != null) {
-                                occupied = cache.getCacheSpace();
-                                for (String key : cache.getKeys()) {
-                                    // Stop an expensive index walk promptly when the Activity is closing.
-                                    if (activityDestroyed.get()) break;
-                                    int spanCount = cache.getCachedSpans(key).size();
-                                    if (spanCount <= 0) continue;
-                                    cachedResources++;
-                                    cachedSpans += spanCount;
-                                    String resourcePath = Uri.parse(key).getPath();
-                                    if (resourcePath != null) {
-                                        String lowerPath = resourcePath.toLowerCase(java.util.Locale.US);
-                                        if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")
-                                                || lowerPath.endsWith(".aac") || lowerPath.endsWith(".mp4")) {
-                                            mediaResources++;
-                                        }
-                                    }
-                                }
-                            }
-                        } catch (Exception e) {
-                            android.util.Log.w("VideoTogether", "Unable to inspect cache contents", e);
-                        }
-                        final long occupiedBytes = occupied;
-                        final int resources = cachedResources;
-                        final int spans = cachedSpans;
-                        final int media = mediaResources;
-                        final long hits = cacheHitBytes.get();
-                        final long network = networkBytesTotal.get();
-                        final long manifestNetwork = networkManifestBytes.get();
-                        final long mediaNetwork = networkMediaBytes.get();
-                        final long otherNetwork = networkOtherBytes.get();
-                        final double hitRate = hits + network > 0
-                                ? hits * 100.0 / (hits + network) : 0.0;
-                        handler.post(() -> {
-                            if (cacheInfo != null && !isFinishing() && !isDestroyed()) {
-                                cacheInfo.setText(String.format(java.util.Locale.US,
-                                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB
-缓存命中率：%.1f%%  ·  网络读取：%.1f MB
-网络分类：清单 %.1f / 媒体 %.1f / 其他 %.1f MB
-缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
-                                        occupiedBytes / 1048576.0, hits / 1048576.0,
-                                        hitRate, network / 1048576.0,
-                                        manifestNetwork / 1048576.0, mediaNetwork / 1048576.0,
-                                        otherNetwork / 1048576.0,
-                                        resources, media, spans));
-                            }
-                        });
-                        cacheDiagnosticsRunning.set(false);
-                    });
-                } catch (RejectedExecutionException rejected) {
-                    cacheDiagnosticsRunning.set(false);
-                }
-            }
-            // A full SimpleCache index walk is diagnostic-only; avoid doing it too often.
-            if (!activityDestroyed.get() && !isFinishing() && !isDestroyed()) {
-                handler.postDelayed(this, 5000L);
-            }
-        }
-    };
+    private volatile String relayEndpoint = "", relayToken = "";
+    private TextView status, roomInfo, fullscreenRoomInfo, fullscreenSyncInfo, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
     private float videoFrameRate = -1f;
     private final AtomicLong networkBytesWindow = new AtomicLong();
@@ -213,8 +126,6 @@ public class MainActivity extends Activity {
     private volatile boolean leavingRoom = false;
     private Runnable reconnectTask;
     private String roomName = "", roomPassword = "";
-    // Keep the same VideoTogether identity across process restarts so an existing room
-    // continues to recognize this device as its original host.
     private String tempUser = "";
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
@@ -232,16 +143,10 @@ public class MainActivity extends Activity {
     // Let segment URL resolution reuse a playlist fetch already in progress.
     private final ConcurrentHashMap<String, CountDownLatch> activePlaylistFetches = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
-    // Require a stable host media URL before replacing a member's current item.
-    private final RoomMediaSourceGate memberMediaSourceGate = new RoomMediaSourceGate();
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
     private volatile long serverClockAnchorElapsedMs = 0;
     private volatile boolean serverClockSynced = false;
-    // Diagnostic marker for the most recent room-driven member seek. This does not
-    // affect playback; it lets Player.Listener correlate the resulting discontinuity.
-    private long pendingRoomSyncSeekTargetMs = -1;
-    private long pendingRoomSyncSeekElapsedMs = 0;
     // Latest host update timestamp and monotonic send time for the server's four-timestamp reply.
     private volatile double lastRoomUpdateSendLocalTimestamp = 0;
     private volatile long lastRoomUpdateSendElapsedMs = 0;
@@ -250,19 +155,16 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if (!"master".equals(role) || socket == null || leavingRoom) return;
             sendRoomState(socketGeneration);
-            handler.postDelayed(this, 1000);
+            handler.postDelayed(this, 2000);
         }
     };
 
     private volatile String memberRoomUrl = "";
-    // An explicit room join must apply its first valid snapshot even when the
-    // player still holds media from the room that was previously left.
-    private boolean initialMemberRoomSnapshotPending = false;
     private final Runnable memberHeartbeat = new Runnable() {
         @Override public void run() {
             if (!"member".equals(role) || socket == null || leavingRoom) return;
             sendMemberStatus(socketGeneration);
-            handler.postDelayed(this, 1000);
+            handler.postDelayed(this, 5000);
         }
     };
 
@@ -375,8 +277,24 @@ public class MainActivity extends Activity {
         String lastUrl = getPreferences(MODE_PRIVATE).getString("last_video_url", "");
         if (!lastUrl.isEmpty()) urlInput.setText(lastUrl);
 
+        addPortraitSectionTitle("HLS 中继设置");
+        relayUrlInput = new EditText(this);
+        relayUrlInput.setSingleLine(true);
+        relayUrlInput.setHint("HLS 中继服务器地址（https://...）");
+        controls.addView(relayUrlInput, new LinearLayout.LayoutParams(-1, -2));
+
+        relayTokenInput = new EditText(this);
+        relayTokenInput.setSingleLine(true);
+        relayTokenInput.setHint("中继访问令牌（留空则关闭中继）");
+        relayTokenInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        controls.addView(relayTokenInput, new LinearLayout.LayoutParams(-1, -2));
+
+        Button saveRelay = new Button(this);
+        saveRelay.setText("保存中继设置");
+        controls.addView(saveRelay, new LinearLayout.LayoutParams(-1, -2));
+
         Button play = new Button(this);
-        play.setText("播放视频");
+        play.setText("播放视频（自动预缓存）");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
@@ -561,36 +479,26 @@ public class MainActivity extends Activity {
         });
 
         status = new TextView(this);
-        status.setText("播放缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
+        status.setText("预缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
-        cacheInfo = new TextView(this);
-        cacheInfo.setText("磁盘缓存：读取中…");
-        cacheInfo.setTextSize(12);
-        cacheInfo.setTextColor(0xFF666666);
-        controls.addView(cacheInfo, new LinearLayout.LayoutParams(-1, -2));
-
-        Button copyDiagnostics = new Button(this);
-        copyDiagnostics.setText("复制同步诊断日志");
-        controls.addView(copyDiagnostics, new LinearLayout.LayoutParams(-1, -2));
-        copyDiagnostics.setOnClickListener(v -> copyHlsDiagnostics());
 
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         applyResponsiveLayout();
         loadRoomCredentials();
-        getSharedPreferences("relay_secure", MODE_PRIVATE).edit().clear().apply();
 
+        loadRelaySettings();
         initializePlayer();
         registerPlaybackNetworkCallback();
         handler.postDelayed(networkSpeedUpdater, 1000);
-        handler.post(cacheDiagnosticsUpdater);
         http = new OkHttpClient.Builder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .build();
 
+        saveRelay.setOnClickListener(v -> saveRelaySettings());
         play.setOnClickListener(v -> startVideo());
         retryButton.setOnClickListener(v -> startVideo());
         // Keep player-surface taps separate from room action buttons.
@@ -854,7 +762,7 @@ public class MainActivity extends Activity {
             } else if (child instanceof Button) {
                 Button button = (Button) child;
                 if (enabled) {
-                    boolean primary = "播放视频".contentEquals(button.getText());
+                    boolean primary = "播放视频（自动预缓存）".contentEquals(button.getText());
                     GradientDrawable bg = new GradientDrawable(
                             primary ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.TOP_BOTTOM,
                             primary ? new int[]{Color.rgb(43, 119, 239), Color.rgb(35, 91, 207)}
@@ -1079,7 +987,7 @@ public class MainActivity extends Activity {
     }
 
 
-    private SecretKey roomEncryptionKey() throws Exception {
+    private SecretKey relayEncryptionKey() throws Exception {
         final String alias = "videotogether_relay_config";
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
@@ -1093,34 +1001,116 @@ public class MainActivity extends Activity {
         return generator.generateKey();
     }
 
+    private void loadRelaySettings() {
+        try {
+            String stored = getSharedPreferences("relay_secure", MODE_PRIVATE).getString("config", "");
+            if (!stored.isEmpty()) {
+                byte[] all = Base64.decode(stored, Base64.NO_WRAP);
+                byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
+                byte[] encrypted = java.util.Arrays.copyOfRange(all, 12, all.length);
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
+                String[] values = new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8).split("\\n", 2);
+                relayEndpoint = values.length > 0 ? values[0] : "";
+                relayToken = values.length > 1 ? values[1] : "";
+            }
+        } catch (Exception e) {
+            relayEndpoint = ""; relayToken = "";
+        }
+        if (relayUrlInput != null) relayUrlInput.setText(relayEndpoint);
+        if (relayTokenInput != null) relayTokenInput.setText(relayToken);
+    }
+
+    private void saveRelaySettings() {
+        String endpoint = relayUrlInput.getText().toString().trim().replaceAll("/+$", "");
+        String token = relayTokenInput.getText().toString().trim();
+        if (!endpoint.isEmpty()) {
+            Uri parsedEndpoint = Uri.parse(endpoint);
+            boolean validOrigin = "https".equalsIgnoreCase(parsedEndpoint.getScheme())
+                    && parsedEndpoint.getHost() != null
+                    && !parsedEndpoint.getHost().isEmpty()
+                    && (parsedEndpoint.getPath() == null || parsedEndpoint.getPath().isEmpty()
+                        || "/".equals(parsedEndpoint.getPath()))
+                    && parsedEndpoint.getQuery() == null
+                    && parsedEndpoint.getFragment() == null
+                    && parsedEndpoint.getUserInfo() == null;
+            if (!validOrigin || token.length() < 32) {
+                status.setText("中继地址必须是 HTTPS 域名根地址（不能包含路径、参数或片段），令牌至少 32 个字符；也可将两项留空关闭中继。");
+                return;
+            }
+        }
+        if (endpoint.isEmpty()) token = "";
+        try {
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey());
+            byte[] encrypted = cipher.doFinal((endpoint + "\n" + token).getBytes(StandardCharsets.UTF_8));
+            byte[] iv = cipher.getIV();
+            byte[] all = new byte[iv.length + encrypted.length];
+            System.arraycopy(iv, 0, all, 0, iv.length);
+            System.arraycopy(encrypted, 0, all, iv.length, encrypted.length);
+            getSharedPreferences("relay_secure", MODE_PRIVATE).edit()
+                    .putString("config", Base64.encodeToString(all, Base64.NO_WRAP)).apply();
+            relayEndpoint = endpoint;
+            relayToken = token;
+            status.setText(endpoint.isEmpty() ? "已关闭 HLS 中继。" : "中继设置已加密保存；重新播放视频后生效。");
+        } catch (Exception e) {
+            status.setText("保存中继设置失败：" + e.getMessage());
+        }
+    }
+
+    private final class RelayRoutingDataSource implements DataSource {
+        private final DataSource original;
+        private DataSource active;
+        RelayRoutingDataSource(DataSource original) { this.original = original; }
+
+        @Override public void addTransferListener(TransferListener listener) {
+            original.addTransferListener(listener);
+        }
+
+        @Override public long open(DataSpec spec) throws IOException {
+            String endpoint = relayEndpoint;
+            String token = relayToken;
+            String sourceUrl = spec.uri.toString();
+            if (endpoint.isEmpty() || token.isEmpty()) {
+                active = original;
+                return active.open(spec);
+            }
+            try {
+                boolean alreadyRelayed = sourceUrl.startsWith(endpoint + "/");
+                String routed = alreadyRelayed ? sourceUrl
+                        : endpoint + "/proxy?url=" + URLEncoder.encode(sourceUrl, "UTF-8");
+                androidx.media3.datasource.DefaultHttpDataSource.Factory factory =
+                        new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                                .setConnectTimeoutMs(15000)
+                                .setReadTimeoutMs(30000)
+                                .setDefaultRequestProperties(Collections.singletonMap("Authorization", "Bearer " + token));
+                active = factory.createDataSource();
+                DataSpec routedSpec = spec.buildUpon().setUri(Uri.parse(routed)).build();
+                return active.open(routedSpec);
+            } catch (Exception e) {
+                if (e instanceof IOException) throw (IOException) e;
+                throw new IOException("无法构建中继请求", e);
+            }
+        }
+
+        @Override public int read(byte[] buffer, int offset, int length) throws IOException {
+            return active.read(buffer, offset, length);
+        }
+        @Override public Uri getUri() { return active == null ? null : active.getUri(); }
+        @Override public Map<String, List<String>> getResponseHeaders() {
+            return active == null ? Collections.emptyMap() : active.getResponseHeaders();
+        }
+        @Override public void close() throws IOException {
+            if (active != null) { active.close(); active = null; }
+        }
+    }
+
     private void initializePlayer() {
         TransferListener networkTransferListener = new TransferListener() {
             @Override public void onTransferInitializing(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
-            @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) {
-                String requestUrl = dataSpec.uri.toString();
-                if (isM3u8Url(requestUrl)) {
-                    logHlsDiagnostic("manifest_load role=" + role
-                            + " network=" + isNetwork + " url=" + safeDiagnosticUrl(requestUrl));
-                }
-            }
+            @Override public void onTransferStart(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
             @Override public void onBytesTransferred(DataSource source, DataSpec dataSpec, boolean isNetwork, int bytesTransferred) {
-                if (isNetwork && bytesTransferred > 0) {
-                    networkBytesWindow.addAndGet(bytesTransferred);
-                    networkBytesTotal.addAndGet(bytesTransferred);
-                    String requestUrl = dataSpec.uri.toString();
-                    String requestPath = dataSpec.uri.getPath();
-                    String lowerPath = requestPath == null ? "" : requestPath.toLowerCase(java.util.Locale.US);
-                    if (isM3u8Url(requestUrl) || isDashUrl(requestUrl) || isSmoothStreamingUrl(requestUrl)) {
-                        networkManifestBytes.addAndGet(bytesTransferred);
-                    } else if (lowerPath.endsWith(".ts") || lowerPath.endsWith(".m4s")
-                            || lowerPath.endsWith(".m4v") || lowerPath.endsWith(".m4a")
-                            || lowerPath.endsWith(".aac") || lowerPath.endsWith(".mp4")
-                            || lowerPath.endsWith(".cmfv") || lowerPath.endsWith(".cmfa")) {
-                        networkMediaBytes.addAndGet(bytesTransferred);
-                    } else {
-                        networkOtherBytes.addAndGet(bytesTransferred);
-                    }
-                }
+                if (isNetwork && bytesTransferred > 0) networkBytesWindow.addAndGet(bytesTransferred);
             }
             @Override public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
         };
@@ -1132,28 +1122,17 @@ public class MainActivity extends Activity {
                         .setAllowCrossProtocolRedirects(true);
         DataSource.Factory upstream = new DefaultDataSource.Factory(this, httpDataSourceFactory)
                 .setTransferListener(networkTransferListener);
-        DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(upstream.createDataSource());
+        DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(new RelayRoutingDataSource(upstream.createDataSource()));
         DataSource.Factory playbackDataSourceFactory = roomAwareUpstream;
         try {
             File cacheDir = new File(getCacheDir(), "video_prefetch");
             videoCache = new SimpleCache(cacheDir,
                     new LeastRecentlyUsedCacheEvictor(200L * 1024L * 1024L),
                     new StandaloneDatabaseProvider(this));
-            // Keep Media3's default cache key (the complete request URI). In particular,
-            // do not strip signed query parameters: different tokens may identify different
-            // content, and normalizing them could serve one user's bytes to another request.
             CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                     .setCache(videoCache)
                     .setUpstreamDataSourceFactory(roomAwareUpstream)
-                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-                    .setEventListener(new CacheDataSource.EventListener() {
-                        @Override public void onCachedBytesRead(long cacheSizeBytes, long cachedBytesRead) {
-                            if (cachedBytesRead > 0) cacheHitBytes.addAndGet(cachedBytesRead);
-                        }
-                        @Override public void onCacheIgnored(int reason) {
-                            android.util.Log.d("VideoTogether", "Cache bypassed, reason=" + reason);
-                        }
-                    });
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
             // Never serve HLS playlists from the byte cache: live playlists must be
             // refreshed, while media segments and ordinary files remain cacheable.
             playbackDataSourceFactory =
@@ -1188,31 +1167,9 @@ public class MainActivity extends Activity {
         player.addListener(new Player.Listener() {
             @Override public void onIsPlayingChanged(boolean isPlaying) {
                 playerView.setKeepScreenOn(isPlaying);
-                logPendingRoomSeekState("is_playing_changed");
-            }
-            @Override public void onPositionDiscontinuity(
-                    Player.PositionInfo oldPosition,
-                    Player.PositionInfo newPosition,
-                    @Player.DiscontinuityReason int reason) {
-                long pendingAgeMs = android.os.SystemClock.elapsedRealtime()
-                        - pendingRoomSyncSeekElapsedMs;
-                if ("member".equals(role) && pendingRoomSyncSeekTargetMs >= 0
-                        && pendingAgeMs >= 0 && pendingAgeMs <= 15000) {
-                    logRoomSyncDiagnostic("room_seek_discontinuity role=member"
-                            + " target_ms=" + pendingRoomSyncSeekTargetMs
-                            + " old_position_ms=" + oldPosition.positionMs
-                            + " new_position_ms=" + newPosition.positionMs
-                            + " actual_ms=" + player.getCurrentPosition()
-                            + " reason=" + reason
-                            + " elapsed_ms=" + pendingAgeMs
-                            + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
-                    pendingRoomSyncSeekTargetMs = -1;
-                    pendingRoomSyncSeekElapsedMs = 0;
-                }
             }
             @Override public void onTracksChanged(Tracks tracks) {
                 updateVideoTrackInfo(tracks);
-                logSelectedTrackDiagnostics(tracks);
             }
             @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize videoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -1223,33 +1180,16 @@ public class MainActivity extends Activity {
             }
             @Override public void onPlaybackStateChanged(int state) {
                 if (state == Player.STATE_BUFFERING) {
-                    logPendingRoomSeekState("state_buffering");
                     status.setText(playbackNetworkState.isWaitingForNetwork()
                             ? "网络连接已断开，等待网络恢复…"
                             : "正在缓冲视频…");
                 }
                 else if (state == Player.STATE_READY) {
-                    logPendingRoomSeekState("state_ready");
                     playbackRetryAttempts = 0;
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
                     playbackRetryTask = null;
                     retryButton.setVisibility(View.GONE);
-                    status.setText("播放就绪；播放缓存已启用（上限 200 MB）。");
-                    int selectedTrackCount = 0;
-                    if (player != null) {
-                        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
-                            for (int i = 0; i < group.length; i++) {
-                                if (group.isTrackSelected(i)) selectedTrackCount++;
-                            }
-                        }
-                    }
-                    logHlsDiagnostic("state_ready role="
-                            + (role == null || role.isEmpty() ? "standalone" : role)
-                            + " media=" + safeDiagnosticUrl(player != null
-                                    && player.getCurrentMediaItem() != null
-                                    && player.getCurrentMediaItem().localConfiguration != null
-                                    ? player.getCurrentMediaItem().localConfiguration.uri.toString() : "")
-                            + " selected_track_count=" + selectedTrackCount);
+                    status.setText("播放就绪；自动预缓存已启用（上限 200 MB）。");
                 }
                 else if (state == Player.STATE_ENDED) status.setText("播放结束。");
             }
@@ -1258,12 +1198,10 @@ public class MainActivity extends Activity {
                 status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                         (error.getMessage() == null ? "未知错误" : error.getMessage()) +
                         "。正在检查是否可以自动恢复…");
-                // Retry a failed current item a limited number of times, including
-                // media-source/parser failures that are not classified as network I/O.
-                // A bounded retry also gives temporary CDN/HLS playlist faults a chance
-                // to recover without creating an endless reload loop.
-                if (playbackRetryAttempts < 2 && player != null
-                        && player.getCurrentMediaItem() != null) {
+                // Retry transient Media3 I/O failures a limited number of times.
+                // Keep the current position and play/pause intent; never loop forever.
+                boolean isRetryableNetworkError = isRetryableNetworkPlaybackError(error);
+                if (isRetryableNetworkError && playbackRetryAttempts < 2 && player != null) {
                     final long resumePosition = Math.max(0, player.getCurrentPosition());
                     final boolean resumePlayback = player.getPlayWhenReady();
                     final int attempt = ++playbackRetryAttempts;
@@ -1280,12 +1218,7 @@ public class MainActivity extends Activity {
                             }
                             playbackRetryTask = null;
                             if (player == null || player.getCurrentMediaItem() == null) return;
-                            status.setText("播放异常，正在自动重新加载（第 " + attempt + "/2 次）…");
-                            logHlsDiagnostic("playback_auto_reload role="
-                                    + (role == null || role.isEmpty() ? "standalone" : role)
-                                    + " attempt=" + attempt
-                                    + " error_code=" + error.errorCode
-                                    + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
+                            status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
                             // Live HLS has a moving playback window; do not seek it
                             // to an old absolute position after a reconnect.
                             if (!player.isCurrentMediaItemLive()) {
@@ -1297,14 +1230,9 @@ public class MainActivity extends Activity {
                     };
                     handler.postDelayed(playbackRetryTask, attempt * 2000L);
                 } else {
-                    logHlsDiagnostic("playback_auto_reload_exhausted role="
-                            + (role == null || role.isEmpty() ? "standalone" : role)
-                            + " attempts=" + playbackRetryAttempts
-                            + " error_code=" + error.errorCode
-                            + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
                     status.setText("播放失败（错误代码 " + error.errorCode + "）：" +
                             (error.getMessage() == null ? "未知错误" : error.getMessage()) +
-                            "。自动重试已用完，请检查视频地址或网络后手动重试。");
+                            "。请检查直链、网络或中继设置后手动重试。");
                 }
             }
         });
@@ -1327,36 +1255,6 @@ public class MainActivity extends Activity {
             cause = cause.getCause();
         }
         return false;
-    }
-
-    // Record selected adaptive tracks so room members can be compared without
-    // exposing signed media URLs or request tokens.
-    private void logSelectedTrackDiagnostics(Tracks tracks) {
-        if (tracks == null) return;
-        StringBuilder details = new StringBuilder();
-        for (Tracks.Group group : tracks.getGroups()) {
-            int type = group.getType();
-            for (int i = 0; i < group.length; i++) {
-                if (!group.isTrackSelected(i)) continue;
-                Format format = group.getTrackFormat(i);
-                if (details.length() > 0) details.append(" | ");
-                details.append("type=").append(type)
-                        .append(",id=").append(format.id == null ? "" : format.id)
-                        .append(",mime=").append(format.sampleMimeType == null ? "" : format.sampleMimeType)
-                        .append(",codecs=").append(format.codecs == null ? "" : format.codecs)
-                        .append(",size=").append(format.width).append("x").append(format.height)
-                        .append(",bitrate=").append(format.averageBitrate > 0
-                                ? format.averageBitrate : format.peakBitrate)
-                        .append(",fps=").append(format.frameRate)
-                        .append(",language=").append(format.language == null ? "" : format.language);
-            }
-        }
-        logHlsDiagnostic("selected_tracks role="
-                + (role == null || role.isEmpty() ? "standalone" : role)
-                + " media=" + safeDiagnosticUrl(player != null && player.getCurrentMediaItem() != null
-                        && player.getCurrentMediaItem().localConfiguration != null
-                        ? player.getCurrentMediaItem().localConfiguration.uri.toString() : "")
-                + " tracks=" + (details.length() == 0 ? "none" : details.toString()));
     }
 
     private void updateVideoTrackInfo(Tracks tracks) {
@@ -1492,8 +1390,6 @@ public class MainActivity extends Activity {
         lastRoomUpdateSendLocalTimestamp = 0;
         lastRoomUpdateSendElapsedMs = 0;
         memberRoomUrl = "";
-        initialMemberRoomSnapshotPending = "member".equals(newRole);
-        memberMediaSourceGate.reset();
         role = newRole;
         leavingRoom = false;
     }
@@ -1541,15 +1437,14 @@ public class MainActivity extends Activity {
                     handler.removeCallbacks(roomHeartbeat);
                     handler.removeCallbacks(memberHeartbeat);
                     if ("master".equals(role)) {
-                        handler.postDelayed(roomHeartbeat, 1000);
+                        handler.postDelayed(roomHeartbeat, 2000);
                     }
                     status.setText("已连接 VideoTogether 房间服务。");
                 });
             }
             @Override public void onMessage(WebSocket webSocket, String message) {
                 if (generation != socketGeneration || leavingRoom) return;
-                String[] lines = message.split("
-");
+                String[] lines = message.split("\\n");
                 for (String line : lines) handleRoomMessage(line, generation);
             }
             @Override public void onFailure(WebSocket webSocket, Throwable t, Response response) {
@@ -1741,10 +1636,6 @@ public class MainActivity extends Activity {
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
                 if (!requestedUrl.isEmpty() && !content.isEmpty()) {
-                    android.util.Log.i("VT_HLS_DIAG", "playlist_received role=member url="
-                            + safeDiagnosticUrl(requestedUrl) + " bytes="
-                            + content.getBytes(StandardCharsets.UTF_8).length
-                            + " sha256=" + playlistSha256(content));
                     cacheM3u8ContentAndWakeForGeneration(
                             requestedUrl, content, messageGeneration, "member");
                 }
@@ -1781,7 +1672,6 @@ public class MainActivity extends Activity {
             JSONObject roomData = data.optJSONObject("room");
             if (roomData == null) roomData = data;
             final JSONObject stateData = roomData;
-            final long roomStateReceivedElapsedMs = android.os.SystemClock.elapsedRealtime();
             runOnUiThread(() -> {
                 // A room response can already be queued on the UI thread when
                 // the socket reconnects. Ignore it if it belongs to the old
@@ -1790,33 +1680,12 @@ public class MainActivity extends Activity {
                 int count = stateData.optInt("memberCount", -1);
                 updateRoomInfo(count);
                 if ("member".equals(role)) {
-                    double updateServerTime = stateData.optDouble("lastUpdateServerTime", 0);
-                    double estimatedServerNow = serverClockSynced
-                            ? serverClockAnchorServerSeconds
-                                    + (android.os.SystemClock.elapsedRealtime() - serverClockAnchorElapsedMs) / 1000.0
-                            : 0;
-                    long serverStateAgeMs = serverClockSynced && updateServerTime > 0
-                            ? Math.max(0, Math.min(60000, (long) ((estimatedServerNow - updateServerTime) * 1000)))
-                            : -1;
-                    logRoomSyncDiagnostic("room_state_delivery role=member method="
-                            + method
-                            + " receive_to_ui_ms="
-                            + (android.os.SystemClock.elapsedRealtime() - roomStateReceivedElapsedMs)
-                            + " server_state_age_ms=" + serverStateAgeMs
-                            + " clock_synced=" + serverClockSynced);
-                    if ("/room/update_member".equals(method)) {
-                        // This is the response to the member's own heartbeat.
-                        // Its room snapshot can lag behind the host broadcast;
-                        // use it for membership only, never as a playback command.
-                        logRoomSyncDiagnostic("room_member_snapshot_ignored role=member reason=heartbeat_response");
-                    } else {
-                        memberRoomUrl = stateData.optString("url", memberRoomUrl);
-                        applyRemoteState(stateData, messageGeneration);
-                    }
+                    memberRoomUrl = stateData.optString("url", memberRoomUrl);
+                    applyRemoteState(stateData, messageGeneration);
                     if ("/room/join".equals(method)) {
                         handler.removeCallbacks(memberHeartbeat);
                         sendMemberStatus(messageGeneration);
-                        handler.postDelayed(memberHeartbeat, 1000);
+                        handler.postDelayed(memberHeartbeat, 5000);
                     }
                 } else {
                     status.setText("房间已建立：" + roomName + "（房主）");
@@ -1881,43 +1750,16 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void logPendingRoomSeekState(String event) {
-        if (!"member".equals(role) || pendingRoomSyncSeekTargetMs < 0) return;
-        long ageMs = android.os.SystemClock.elapsedRealtime() - pendingRoomSyncSeekElapsedMs;
-        if (ageMs < 0 || ageMs > 15000) {
-            logRoomSyncDiagnostic("room_seek_diagnostic_expired role=member"
-                    + " target_ms=" + pendingRoomSyncSeekTargetMs
-                    + " age_ms=" + ageMs
-                    + " event=" + event);
-            pendingRoomSyncSeekTargetMs = -1;
-            pendingRoomSyncSeekElapsedMs = 0;
-            return;
-        }
-        logRoomSyncDiagnostic("room_seek_player_state role=member"
-                + " event=" + event
-                + " target_ms=" + pendingRoomSyncSeekTargetMs
-                + " actual_ms=" + player.getCurrentPosition()
-                + " player_state=" + player.getPlaybackState()
-                + " play_when_ready=" + player.getPlayWhenReady()
-                + " is_playing=" + player.isPlaying()
-                + " age_ms=" + ageMs
-                + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
-    }
-
     private void applyRemoteState(JSONObject data, int messageGeneration) {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
-        String rawRemoteUrl = data.optString("url", "");
-        String remoteUrl = remoteM3u8.isEmpty() ? rawRemoteUrl : remoteM3u8;
-        if (remoteM3u8.isEmpty() && isM3u8Url(getCurrentPlayerUrl())
-                && isGenericPlayPageUrl(rawRemoteUrl)) {
-            logRoomSyncDiagnostic("room_media_snapshot_ignored role=member"
-                    + " reason=non_media_play_fallback url="
-                    + safeDiagnosticUrl(rawRemoteUrl)
-                    + " current=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
-            return;
-        }
+        String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
+        if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
+            lastRequestedM3u8Url = remoteUrl;
+            sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
+                    messageGeneration, "member");
+        }
         // Compare against the actual player item, not the text field: the
         // field may contain a saved URL even though no media is prepared yet.
         String currentPlayerUrl = "";
@@ -1925,51 +1767,7 @@ public class MainActivity extends Activity {
                 && player.getCurrentMediaItem().localConfiguration != null) {
             currentPlayerUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
         }
-        boolean remoteSourceChanged = !remoteUrl.equals(currentPlayerUrl);
-        boolean mediaChanged = remoteSourceChanged;
-        boolean initialRoomSnapshot = initialMemberRoomSnapshotPending;
-        if (initialRoomSnapshot) {
-            // Explicitly joining a room starts a new media session. Do not let
-            // the previous room's still-loaded MediaItem block its first snapshot.
-            initialMemberRoomSnapshotPending = false;
-            memberMediaSourceGate.reset();
-        } else if (remoteSourceChanged && !currentPlayerUrl.isEmpty()) {
-            long nowElapsedMs = android.os.SystemClock.elapsedRealtime();
-            boolean confirmed = memberMediaSourceGate.shouldApply(
-                    remoteUrl, currentPlayerUrl, nowElapsedMs);
-            if (!confirmed) {
-                logRoomSyncDiagnostic("media_candidate role=member confirmations="
-                        + memberMediaSourceGate.getConsecutiveUpdates()
-                        + " url=" + safeDiagnosticUrl(remoteUrl)
-                        + " current=" + safeDiagnosticUrl(currentPlayerUrl));
-                mediaChanged = false;
-            } else {
-                logRoomSyncDiagnostic("media_switch_confirmed role=member url="
-                        + safeDiagnosticUrl(remoteUrl)
-                        + " previous=" + safeDiagnosticUrl(currentPlayerUrl));
-            }
-        } else {
-            // With no previous item, the first room snapshot is safe to apply.
-            memberMediaSourceGate.reset();
-        }
-        boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
-        logRoomSyncDiagnostic("room_media_sync role=member initial_snapshot="
-                + initialRoomSnapshot + " url_field="
-                + safeDiagnosticUrl(data.optString("url", ""))
-                + " m3u8_field=" + safeDiagnosticUrl(data.optString("m3u8Url", ""))
-                + " selected_remote=" + safeDiagnosticUrl(remoteUrl)
-                + " current=" + safeDiagnosticUrl(currentPlayerUrl)
-                + " pending=" + mediaChangePending
-                + " candidate=" + safeDiagnosticUrl(memberMediaSourceGate.getCandidateUrl())
-                + " confirmations=" + memberMediaSourceGate.getConsecutiveUpdates());
-        // Do not ask the host for an HLS playlist until the candidate source has
-        // been confirmed. The current URL still gets requested after reconnect.
-        if ((!remoteSourceChanged || mediaChanged)
-                && isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
-            lastRequestedM3u8Url = remoteUrl;
-            sendMessageForGeneration("m3u8_req", jsonData("m3u8Url", remoteUrl),
-                    messageGeneration, "member");
-        }
+        boolean mediaChanged = !remoteUrl.equals(currentPlayerUrl);
         if (mediaChanged) {
             // A room update may replace the failed item while its network retry
             // is still queued. Cancel that retry so it cannot prepare the old
@@ -2001,53 +1799,19 @@ public class MainActivity extends Activity {
                     data.optDouble("playbackRate", 1.0)));
         }
         long target = (long) (roomPosition * 1000);
-        long signedDriftMs = player.getCurrentPosition() - target;
-        // Correct a member that runs ahead more promptly than one that trails.
-        // Keep the 1-second lag threshold to avoid unnecessary seeks during
-        // normal network and buffering jitter while correcting persistent drift.
-        boolean memberAhead = signedDriftMs > 800;
-        boolean memberBehind = signedDriftMs < -1000;
-        int syncPlayerState = player.getPlaybackState();
-        boolean positionSeekExpected = mediaChanged
-                || (!mediaChangePending && syncPlayerState == Player.STATE_READY
-                && (memberAhead || memberBehind));
-        if (mediaChanged || memberAhead || memberBehind) {
-            logRoomSyncDiagnostic("room_position_sync role=member media="
-                    + safeDiagnosticUrl(remoteUrl)
-                    + " target_ms=" + target
-                    + " actual_ms=" + player.getCurrentPosition()
-                    + " drift_ms=" + signedDriftMs
-                    + " player_state=" + syncPlayerState
-                    + " paused=" + paused
-                    + " playback_rate=" + data.optDouble("playbackRate", 1.0)
-                    + " seek_expected=" + positionSeekExpected);
-        }
+        long driftMs = Math.abs(player.getCurrentPosition() - target);
         // Always apply the initial host position when a new item is loaded.
-        // For an existing item, wait until playback is ready before correcting.
-        // While a different source is only a candidate, its timestamp and
-        // transport state belong to that candidate, not the currently loaded
-        // item. Do not seek, pause, play or change speed on the old video.
-        if (!mediaChangePending) {
-            if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY
-                    && (memberAhead || memberBehind))) {
-                long seekTargetMs = Math.max(0, target);
-                pendingRoomSyncSeekTargetMs = seekTargetMs;
-                pendingRoomSyncSeekElapsedMs = android.os.SystemClock.elapsedRealtime();
-                logRoomSyncDiagnostic("room_seek_requested role=member"
-                        + " target_ms=" + seekTargetMs
-                        + " actual_before_ms=" + player.getCurrentPosition()
-                        + " player_state=" + player.getPlaybackState()
-                        + " media_changed=" + mediaChanged
-                        + " media=" + safeDiagnosticUrl(remoteUrl));
-                player.seekTo(seekTargetMs);
-            }
-            float speed = (float) data.optDouble("playbackRate", 1.0);
-            if (speed >= 0.25f && speed <= 4.0f
-                    && Math.abs(player.getPlaybackParameters().speed - speed) > 0.02f) {
-                player.setPlaybackSpeed(speed);
-            }
-            if (paused) player.pause(); else player.play();
+        // For an existing item, wait until playback is ready and tolerate
+        // small timing differences to avoid repeated seeks on each heartbeat.
+        if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY && driftMs > 2500)) {
+            player.seekTo(Math.max(0, target));
         }
+        float speed = (float) data.optDouble("playbackRate", 1.0);
+        if (speed >= 0.25f && speed <= 4.0f
+                && Math.abs(player.getPlaybackParameters().speed - speed) > 0.02f) {
+            player.setPlaybackSpeed(speed);
+        }
+        if (paused) player.pause(); else player.play();
         String syncMessage = "已同步房间：" + roomName + "（成员）";
         status.setText(syncMessage);
         if (fullscreenSyncInfo != null) {
@@ -2258,8 +2022,6 @@ public class MainActivity extends Activity {
     }
 
     private synchronized void clearRelayStateForNewConnection() {
-        // A reconnect must not combine candidate confirmations from two sockets.
-        memberMediaSourceGate.reset();
         // Keep cache invalidation and waiter cancellation atomic with response
         // publication, so an old response cannot wake a new session's waiter.
         clearM3u8ContentCache();
@@ -2422,90 +2184,6 @@ public class MainActivity extends Activity {
         m3u8FetchedAt.put(url, now);
     }
 
-    // Keep a small in-memory copy so users can share HLS diagnostics without ADB.
-    private void logHlsDiagnostic(String message) {
-        String entry = System.currentTimeMillis() + " " + message;
-        synchronized (hlsDiagnosticEntries) {
-            hlsDiagnosticEntries.addLast(entry);
-            while (hlsDiagnosticEntries.size() > MAX_HLS_DIAGNOSTIC_ENTRIES) {
-                hlsDiagnosticEntries.removeFirst();
-            }
-        }
-        android.util.Log.i("VT_HLS_DIAG", message);
-    }
-
-    // Keep room-sync diagnostics in the same in-app copy buffer while retaining
-    // the dedicated Logcat tag for detailed timing analysis.
-    private void logRoomSyncDiagnostic(String message) {
-        String entry = System.currentTimeMillis() + " " + message;
-        synchronized (hlsDiagnosticEntries) {
-            hlsDiagnosticEntries.addLast(entry);
-            while (hlsDiagnosticEntries.size() > MAX_HLS_DIAGNOSTIC_ENTRIES) {
-                hlsDiagnosticEntries.removeFirst();
-            }
-        }
-        android.util.Log.i("VT_ROOM_SYNC", message);
-    }
-
-    private void copyHlsDiagnostics() {
-        StringBuilder output = new StringBuilder();
-        synchronized (hlsDiagnosticEntries) {
-            for (String entry : hlsDiagnosticEntries) {
-                output.append(entry).append((char) 10);
-            }
-        }
-        if (output.length() == 0) {
-            output.append("暂无 HLS 诊断记录。请先播放视频并进入同步房间。");
-        }
-        android.content.ClipboardManager clipboard =
-                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        if (clipboard != null) {
-            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-                    "VideoTogether HLS diagnostics", output.toString()));
-            if (status != null) status.setText("同步诊断日志已复制，可以粘贴发送。");
-        }
-    }
-
-    // Diagnostic-only helpers: never write signed query parameters or fragments to logs.
-    private String safeDiagnosticUrl(String url) {
-        try {
-            return Uri.parse(url).buildUpon().clearQuery().fragment(null).build().toString();
-        } catch (Exception ignored) {
-            return "[invalid-url]";
-        }
-    }
-
-    private String playlistSha256(String content) {
-        try {
-            byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(content.getBytes(StandardCharsets.UTF_8));
-            StringBuilder result = new StringBuilder(digest.length * 2);
-            for (byte value : digest) result.append(String.format(java.util.Locale.US, "%02x", value & 0xff));
-            return result.toString();
-        } catch (Exception ignored) {
-            return "unavailable";
-        }
-    }
-
-    private String getCurrentPlayerUrl() {
-        if (player.getCurrentMediaItem() != null
-                && player.getCurrentMediaItem().localConfiguration != null) {
-            return player.getCurrentMediaItem().localConfiguration.uri.toString();
-        }
-        return "";
-    }
-
-    private boolean isGenericPlayPageUrl(String url) {
-        if (url == null || url.isEmpty()) return false;
-        try {
-            String path = Uri.parse(url).getPath();
-            return path != null && ("/play".equalsIgnoreCase(path)
-                    || "/play/".equalsIgnoreCase(path));
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
     private boolean isM3u8Url(String url) {
         if (url == null || url.isEmpty()) return false;
         try {
@@ -2613,11 +2291,6 @@ public class MainActivity extends Activity {
                 JSONObject data = new JSONObject();
                 content = resolveHlsUriAttributes(content, effectivePlaylistUrl);
                 content = resolveHlsPlaylistUris(content, effectivePlaylistUrl);
-                android.util.Log.i("VT_HLS_DIAG", "playlist_sent role=master url="
-                        + safeDiagnosticUrl(m3u8Url) + " effective="
-                        + safeDiagnosticUrl(effectivePlaylistUrl) + " bytes="
-                        + content.getBytes(StandardCharsets.UTF_8).length
-                        + " sha256=" + playlistSha256(content));
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
                 JSONObject message = new JSONObject();
@@ -2660,18 +2333,8 @@ public class MainActivity extends Activity {
                 || !"master".equals(role) || leavingRoom) return;
         final String relayRequestKey = "segment:" + m3u8Url + "#" + index + "@" + origin;
         if (activeRelayRequests.putIfAbsent(relayRequestKey, Boolean.TRUE) != null) return;
-        // Bound every segment-resolution worker, including cache-hit paths where
-        // no HTTP playlist fetch is needed. Otherwise unique requests can spawn
-        // an unbounded number of short-lived threads.
-        if (!relayFetchPermits.tryAcquire()) {
-            activeRelayRequests.remove(relayRequestKey);
-            if (requestGeneration == socketGeneration && socket == requestSocket
-                    && !leavingRoom && "master".equals(role)) {
-                runOnUiThread(() -> status.setText("HLS 中继请求较多，请稍后重试。"));
-            }
-            return;
-        }
         Thread relayWorker = new Thread(() -> {
+            boolean permitHeld = false;
             try {
                 String content = getFreshM3u8Content(m3u8Url);
                 String effectivePlaylistUrl = m3u8BaseUrlCache.getOrDefault(m3u8Url, m3u8Url);
@@ -2686,6 +2349,14 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (content == null) {
+                    if (!relayFetchPermits.tryAcquire()) {
+                        if (requestGeneration == socketGeneration && socket == requestSocket
+                                && !leavingRoom && "master".equals(role)) {
+                            runOnUiThread(() -> status.setText("HLS 中继请求较多，请稍后重试。"));
+                        }
+                        return;
+                    }
+                    permitHeld = true;
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
                     okhttp3.Call relayCall = http.newBuilder()
@@ -2704,8 +2375,7 @@ public class MainActivity extends Activity {
                 }
                 int current = 0;
                 String resolved = null;
-                for (String raw : content.split("\\r?
-")) {
+                for (String raw : content.split("\\r?\\n")) {
                     String line = raw.trim();
                     if (line.isEmpty() || line.startsWith("#")) continue;
                     if (current++ == index) {
@@ -2732,14 +2402,13 @@ public class MainActivity extends Activity {
                 }
             } finally {
                 activeRelayRequests.remove(relayRequestKey);
-                relayFetchPermits.release();
+                if (permitHeld) relayFetchPermits.release();
             }
         });
         try {
             relayWorker.start();
         } catch (RuntimeException startError) {
             activeRelayRequests.remove(relayRequestKey);
-            relayFetchPermits.release();
             if (requestGeneration == socketGeneration && socket == requestSocket
                     && !leavingRoom && "master".equals(role)) {
                 runOnUiThread(() -> status.setText("HLS 中继任务启动失败：" + startError.getMessage()));
@@ -2820,9 +2489,8 @@ public class MainActivity extends Activity {
         }
     }
 
-    // VideoTogether identifies the room host by tempUser. Persist it across app
-    // process restarts; generating a new UUID on every launch would make the server
-    // reject this device as a different host for an already-existing room.
+    // Keep the last-used room and password locally. The password is encrypted
+    // with Android Keystore AES-GCM rather than stored as readable text.
     private void loadOrCreateTempUser() {
         android.content.SharedPreferences identity =
                 getSharedPreferences("room_identity", MODE_PRIVATE);
@@ -2833,8 +2501,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Keep the last-used room and password locally. The password is encrypted
-    // with Android Keystore AES-GCM rather than stored as readable text.
     private void saveRoomCredentials() {
         try {
             JSONObject values = new JSONObject();
@@ -2843,7 +2509,7 @@ public class MainActivity extends Activity {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             // Let Android Keystore generate the IV. The key is configured to
             // require randomized encryption and rejects caller-supplied IVs.
-            cipher.init(Cipher.ENCRYPT_MODE, roomEncryptionKey());
+            cipher.init(Cipher.ENCRYPT_MODE, relayEncryptionKey());
             byte[] encrypted = cipher.doFinal(values.toString().getBytes(StandardCharsets.UTF_8));
             byte[] iv = cipher.getIV();
             byte[] all = new byte[iv.length + encrypted.length];
@@ -2868,7 +2534,7 @@ public class MainActivity extends Activity {
             byte[] iv = java.util.Arrays.copyOfRange(all, 0, 12);
             byte[] encrypted = java.util.Arrays.copyOfRange(all, 12, all.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, roomEncryptionKey(), new GCMParameterSpec(128, iv));
+            cipher.init(Cipher.DECRYPT_MODE, relayEncryptionKey(), new GCMParameterSpec(128, iv));
             JSONObject values = new JSONObject(new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8));
             roomInput.setText(values.optString("name", ""));
             passwordInput.setText(values.optString("password", ""));
@@ -2884,14 +2550,11 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        activityDestroyed.set(true);
         invalidateRoomSession();
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         handler.removeCallbacks(networkSpeedUpdater);
-        handler.removeCallbacks(cacheDiagnosticsUpdater);
-        cacheInfo = null;
         if (connectivityManager != null && networkCallback != null) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
@@ -2905,32 +2568,17 @@ public class MainActivity extends Activity {
         playbackRetryTask = null;
         if (socket != null) socket.close(1000, "activity destroyed");
         if (player != null) { player.release(); player = null; }
-        // Release the cache only after any diagnostics scan already queued on
-        // this single-thread executor has finished. This prevents shutdown from
-        // racing getKeys()/getCachedSpans() against SimpleCache.release().
-        final SimpleCache cacheToRelease = videoCache;
-        videoCache = null;
-        if (cacheToRelease != null) {
+        if (videoCache != null) {
             try {
-                cacheDiagnosticsExecutor.execute(() -> {
-                    try {
-                        cacheToRelease.release();
-                    } catch (Exception cacheReleaseError) {
-                        android.util.Log.w("VideoTogether",
-                                "Cache release failed during shutdown", cacheReleaseError);
-                    }
-                });
-            } catch (RejectedExecutionException rejected) {
-                // Defensive fallback: the executor should still be open here.
-                try {
-                    cacheToRelease.release();
-                } catch (Exception cacheReleaseError) {
-                    android.util.Log.w("VideoTogether",
-                            "Cache release failed during shutdown", cacheReleaseError);
-                }
+                videoCache.release();
+            } catch (Exception cacheReleaseError) {
+                // Cache cleanup must never crash Activity shutdown.
+                android.util.Log.w("VideoTogether", "Cache release failed during shutdown",
+                        cacheReleaseError);
+            } finally {
+                videoCache = null;
             }
         }
-        cacheDiagnosticsExecutor.shutdown();
         if (http != null) http.dispatcher().executorService().shutdown();
         super.onDestroy();
     }
