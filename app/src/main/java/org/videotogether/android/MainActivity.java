@@ -1287,9 +1287,8 @@ public class MainActivity extends Activity {
         roomName = name;
         roomPassword = passwordInput.getText().toString();
         saveRoomCredentials();
-        role = "master";
+        connectSocket("master");
         updateRoomInfo(-1);
-        connectSocket();
         status.setText("正在创建房间并连接 VideoTogether 服务…");
     }
 
@@ -1299,25 +1298,26 @@ public class MainActivity extends Activity {
         roomName = name;
         roomPassword = passwordInput.getText().toString();
         saveRoomCredentials();
-        role = "member";
+        connectSocket("member");
         updateRoomInfo(-1);
-        connectSocket();
         status.setText("正在加入房间…");
     }
 
     // Start a user-requested room session by invalidating callbacks from the
     // previous session before making the new session eligible for messages.
-    private synchronized void prepareNewRoomSession() {
+    private synchronized void prepareNewRoomSession(String newRole) {
+        // Invalidate callbacks first, then switch role and publish the new session.
         socketGeneration++;
         clearRoomRelayState();
         memberRoomUrl = "";
+        role = newRole;
         leavingRoom = false;
     }
 
-    private void connectSocket() {
+    private void connectSocket(String newRole) {
         // Automatic reconnects use connectSocketInternal() directly and retain
         // the current room; only an explicit create/join resets room relay state.
-        prepareNewRoomSession();
+        prepareNewRoomSession(newRole);
         reconnectAttempts = 0;
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
         connectSocketInternal();
