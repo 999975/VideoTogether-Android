@@ -220,7 +220,9 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         touchLockButton = new Button(this);
-        touchLockButton.setText("🔒");
+        touchLockButton.setText("🔒︎");
+        touchLockButton.setTextColor(Color.BLACK);
+        touchLockButton.setBackgroundColor(Color.TRANSPARENT);
         touchLockButton.setTextSize(22);
         touchLockButton.setAllCaps(false);
         touchLockButton.setMinWidth(dp(48));
@@ -321,7 +323,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(hideTouchLockButton);
         if (playerView != null) playerView.setUseController(!locked);
         if (touchLockButton != null) {
-            touchLockButton.setText(locked ? "🔒" : "🔓");
+            touchLockButton.setText(locked ? "🔒︎" : "🔓︎");
             touchLockButton.setContentDescription(locked ? "已锁定，点击解锁" : "锁定视频触控");
             if (locked) {
                 touchLockButton.setVisibility(View.VISIBLE);
