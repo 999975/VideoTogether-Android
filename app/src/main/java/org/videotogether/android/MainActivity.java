@@ -108,6 +108,8 @@ public class MainActivity extends Activity {
     private final AtomicBoolean cacheDiagnosticsRunning = new AtomicBoolean(false);
     private final Runnable cacheDiagnosticsUpdater = new Runnable() {
         @Override public void run() {
+            // Do not let an in-flight refresh reschedule itself after Activity teardown.
+            if (isFinishing() || isDestroyed()) return;
             if (cacheInfo != null && cacheDiagnosticsRunning.compareAndSet(false, true)) {
                 final SimpleCache cache = videoCache;
                 try {
@@ -156,7 +158,9 @@ public class MainActivity extends Activity {
                     cacheDiagnosticsRunning.set(false);
                 }
             }
-            handler.postDelayed(this, 2000L);
+            if (!isFinishing() && !isDestroyed()) {
+                handler.postDelayed(this, 2000L);
+            }
         }
     };
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
