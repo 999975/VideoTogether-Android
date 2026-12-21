@@ -26,6 +26,7 @@ import android.widget.TextView;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.Player;
 import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DataSource;
@@ -39,6 +40,7 @@ import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -1004,16 +1006,25 @@ public class MainActivity extends Activity {
             }
             @Override public void onTransferEnd(DataSource source, DataSpec dataSpec, boolean isNetwork) { }
         };
-        DataSource.Factory upstream = new DefaultDataSource.Factory(this).setTransferListener(networkTransferListener);
+        androidx.media3.datasource.DefaultHttpDataSource.Factory httpDataSourceFactory =
+                new androidx.media3.datasource.DefaultHttpDataSource.Factory()
+                        .setUserAgent("VideoTogether-Android/1.0")
+                        .setConnectTimeoutMs(15000)
+                        .setReadTimeoutMs(30000)
+                        .setAllowCrossProtocolRedirects(true);
+        DataSource.Factory upstream = new DefaultDataSource.Factory(this, httpDataSourceFactory)
+                .setTransferListener(networkTransferListener);
         DataSource.Factory roomAwareUpstream = () -> new RoomRelayDataSource(new RelayRoutingDataSource(upstream.createDataSource()));
         CacheDataSource.Factory cacheFactory = new CacheDataSource.Factory()
                 .setCache(videoCache)
                 .setUpstreamDataSourceFactory(roomAwareUpstream)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
         DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(15000, 60000, 1500, 3000).build();
+                .setBufferDurationsMs(20000, 60000, 2000, 5000).build();
+        DefaultMediaSourceFactory mediaSourceFactory = new DefaultMediaSourceFactory(cacheFactory)
+                .setLoadErrorHandlingPolicy(new DefaultLoadErrorHandlingPolicy(5));
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(cacheFactory))
+                .setMediaSourceFactory(mediaSourceFactory)
                 .setLoadControl(loadControl).build();
         playerView.setPlayer(player);
         // Restore the user's saved display mode without changing playback.
@@ -1099,6 +1110,14 @@ public class MainActivity extends Activity {
                 && player.getCurrentMediaItem() != null ? View.VISIBLE : View.GONE);
     }
 
+    private MediaItem buildMediaItem(String url) {
+        MediaItem.Builder builder = new MediaItem.Builder().setUri(url);
+        // Signed HLS URLs often carry query parameters; infer the playlist type
+        // from the URL path so Media3 does not mistake it for a progressive file.
+        if (isM3u8Url(url)) builder.setMimeType(MimeTypes.APPLICATION_M3U8);
+        return builder.build();
+    }
+
     private void startVideo() {
         String url = urlInput.getText().toString().trim();
         if (!(url.startsWith("https://") || url.startsWith("http://"))) {
@@ -1113,7 +1132,7 @@ public class MainActivity extends Activity {
         videoFrameRate = -1f;
         updatePlaybackInfoText();
         updatePlaybackInfoVisibility();
-        player.setMediaItem(MediaItem.fromUri(url));
+        player.setMediaItem(buildMediaItem(url));
         player.prepare();
         player.play();
         enterFullscreen();
@@ -1458,7 +1477,7 @@ public class MainActivity extends Activity {
         }
         if (!remoteUrl.equals(currentPlayerUrl)) {
             urlInput.setText(remoteUrl);
-            player.setMediaItem(MediaItem.fromUri(remoteUrl));
+            player.setMediaItem(buildMediaItem(remoteUrl));
             player.prepare();
             // A member may start playback from a room update without pressing
             // the local Play button; apply the same automatic fullscreen mode.
