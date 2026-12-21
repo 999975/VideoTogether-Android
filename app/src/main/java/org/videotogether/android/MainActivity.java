@@ -2209,8 +2209,18 @@ public class MainActivity extends Activity {
                 || !"master".equals(role) || leavingRoom) return;
         final String relayRequestKey = "segment:" + m3u8Url + "#" + index + "@" + origin;
         if (activeRelayRequests.putIfAbsent(relayRequestKey, Boolean.TRUE) != null) return;
+        // Bound every segment-resolution worker, including cache-hit paths where
+        // no HTTP playlist fetch is needed. Otherwise unique requests can spawn
+        // an unbounded number of short-lived threads.
+        if (!relayFetchPermits.tryAcquire()) {
+            activeRelayRequests.remove(relayRequestKey);
+            if (requestGeneration == socketGeneration && socket == requestSocket
+                    && !leavingRoom && "master".equals(role)) {
+                runOnUiThread(() -> status.setText("HLS 中继请求较多，请稍后重试。"));
+            }
+            return;
+        }
         Thread relayWorker = new Thread(() -> {
-            boolean permitHeld = false;
             try {
                 String content = getFreshM3u8Content(m3u8Url);
                 String effectivePlaylistUrl = m3u8BaseUrlCache.getOrDefault(m3u8Url, m3u8Url);
@@ -2225,14 +2235,6 @@ public class MainActivity extends Activity {
                     }
                 }
                 if (content == null) {
-                    if (!relayFetchPermits.tryAcquire()) {
-                        if (requestGeneration == socketGeneration && socket == requestSocket
-                                && !leavingRoom && "master".equals(role)) {
-                            runOnUiThread(() -> status.setText("HLS 中继请求较多，请稍后重试。"));
-                        }
-                        return;
-                    }
-                    permitHeld = true;
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
                     okhttp3.Call relayCall = http.newBuilder()
@@ -2278,13 +2280,14 @@ public class MainActivity extends Activity {
                 }
             } finally {
                 activeRelayRequests.remove(relayRequestKey);
-                if (permitHeld) relayFetchPermits.release();
+                relayFetchPermits.release();
             }
         });
         try {
             relayWorker.start();
         } catch (RuntimeException startError) {
             activeRelayRequests.remove(relayRequestKey);
+            relayFetchPermits.release();
             if (requestGeneration == socketGeneration && socket == requestSocket
                     && !leavingRoom && "master".equals(role)) {
                 runOnUiThread(() -> status.setText("HLS 中继任务启动失败：" + startError.getMessage()));
