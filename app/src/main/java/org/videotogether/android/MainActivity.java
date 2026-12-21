@@ -1758,8 +1758,15 @@ public class MainActivity extends Activity {
                             + (android.os.SystemClock.elapsedRealtime() - roomStateReceivedElapsedMs)
                             + " server_state_age_ms=" + serverStateAgeMs
                             + " clock_synced=" + serverClockSynced);
-                    memberRoomUrl = stateData.optString("url", memberRoomUrl);
-                    applyRemoteState(stateData, messageGeneration);
+                    if ("/room/update_member".equals(method)) {
+                        // This is the response to the member's own heartbeat.
+                        // Its room snapshot can lag behind the host broadcast;
+                        // use it for membership only, never as a playback command.
+                        logRoomSyncDiagnostic("room_member_snapshot_ignored role=member reason=heartbeat_response");
+                    } else {
+                        memberRoomUrl = stateData.optString("url", memberRoomUrl);
+                        applyRemoteState(stateData, messageGeneration);
+                    }
                     if ("/room/join".equals(method)) {
                         handler.removeCallbacks(memberHeartbeat);
                         sendMemberStatus(messageGeneration);
