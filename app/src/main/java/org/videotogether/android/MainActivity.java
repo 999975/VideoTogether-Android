@@ -139,6 +139,8 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<okhttp3.Call, Boolean> activeRelayCalls = new ConcurrentHashMap<>();
     // Avoid duplicate host fetches for identical playlist and segment-URL requests.
     private final ConcurrentHashMap<String, Boolean> activeRelayRequests = new ConcurrentHashMap<>();
+    // Let segment URL resolution reuse a playlist fetch already in progress.
+    private final ConcurrentHashMap<String, CountDownLatch> activePlaylistFetches = new ConcurrentHashMap<>();
     private String lastRequestedM3u8Url = "";
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
@@ -2152,6 +2154,8 @@ public class MainActivity extends Activity {
                 || !"master".equals(role) || leavingRoom) return;
         final String relayRequestKey = "playlist:" + m3u8Url;
         if (activeRelayRequests.putIfAbsent(relayRequestKey, Boolean.TRUE) != null) return;
+        final CountDownLatch playlistFetchDone = new CountDownLatch(1);
+        activePlaylistFetches.put(m3u8Url, playlistFetchDone);
         if (!relayFetchPermits.tryAcquire()) {
             activeRelayRequests.remove(relayRequestKey);
             runOnUiThread(() -> {
@@ -2199,6 +2203,8 @@ public class MainActivity extends Activity {
                     runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
                 }
             } finally {
+                activePlaylistFetches.remove(m3u8Url, playlistFetchDone);
+                playlistFetchDone.countDown();
                 activeRelayRequests.remove(relayRequestKey);
                 relayFetchPermits.release();
             }
@@ -2206,6 +2212,8 @@ public class MainActivity extends Activity {
         try {
             relayWorker.start();
         } catch (RuntimeException startError) {
+            activePlaylistFetches.remove(m3u8Url, playlistFetchDone);
+            playlistFetchDone.countDown();
             activeRelayRequests.remove(relayRequestKey);
             relayFetchPermits.release();
             if (requestGeneration == socketGeneration && socket == requestSocket
@@ -2235,6 +2243,15 @@ public class MainActivity extends Activity {
         Thread relayWorker = new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
+                if (content == null) {
+                    CountDownLatch playlistFetch = activePlaylistFetches.get(m3u8Url);
+                    if (playlistFetch != null) {
+                        playlistFetch.await(20, TimeUnit.SECONDS);
+                        if (requestGeneration != socketGeneration || socket != requestSocket
+                                || leavingRoom || !"master".equals(role)) return;
+                        content = getFreshM3u8Content(m3u8Url);
+                    }
+                }
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
