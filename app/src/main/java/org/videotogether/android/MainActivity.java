@@ -1322,6 +1322,9 @@ public class MainActivity extends Activity {
         // A new socket must obtain a playlist snapshot from the new room
         // connection. Do not let a brief cache hit reuse the prior session.
         clearM3u8ContentCache();
+        // Segment URL mappings may contain expiring signed URLs. A new socket
+        // session must resolve them again instead of reusing stale mappings.
+        realUrlCache.clear();
         // Wake playlist loads waiting on the previous socket immediately.
         // Their generation check will reject the stale result instead of
         // holding Media3's loading thread until the 12-second timeout.
