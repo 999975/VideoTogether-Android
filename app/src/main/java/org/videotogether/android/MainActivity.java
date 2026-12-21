@@ -1515,14 +1515,15 @@ public class MainActivity extends Activity {
                 return;
             }
             if ("m3u8_req".equals(method) && relayData != null) {
-                if ("master".equals(role)) fetchAndReplyM3u8(relayData.optString("m3u8Url", ""));
+                if ("master".equals(role)) fetchAndReplyM3u8(relayData.optString("m3u8Url", ""), messageGeneration);
                 return;
             }
             if ("url_req".equals(method) && relayData != null) {
                 if ("master".equals(role)) fetchAndReplyRealUrl(
                         relayData.optString("m3u8Url", ""),
                         relayData.optInt("idx", -1),
-                        relayData.optString("origin", ""));
+                        relayData.optString("origin", ""),
+                        messageGeneration);
                 return;
             }
             if ("m3u8_resp".equals(method) && relayData != null) {
@@ -2074,11 +2075,14 @@ public class MainActivity extends Activity {
 
     // VideoTogether's official relay messages ask the room host to return playlist
     // text or the absolute URL of a playlist entry. This is not a media-byte proxy.
-    private void fetchAndReplyM3u8(String m3u8Url) {
+    private void fetchAndReplyM3u8(String m3u8Url, int messageGeneration) {
         if (m3u8Url == null || m3u8Url.isEmpty()) return;
-        final int requestGeneration = socketGeneration;
+        // Preserve the generation of the socket that delivered this request;
+        // never adopt a newer room generation after a callback race.
+        final int requestGeneration = messageGeneration;
         final WebSocket requestSocket = socket;
-        if (requestSocket == null || !"master".equals(role) || leavingRoom) return;
+        if (requestGeneration != socketGeneration || requestSocket == null
+                || !"master".equals(role) || leavingRoom) return;
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
@@ -2114,11 +2118,12 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private void fetchAndReplyRealUrl(String m3u8Url, int index, String origin) {
+    private void fetchAndReplyRealUrl(String m3u8Url, int index, String origin, int messageGeneration) {
         if (m3u8Url == null || m3u8Url.isEmpty() || index < 0 || origin == null || origin.isEmpty()) return;
-        final int requestGeneration = socketGeneration;
+        final int requestGeneration = messageGeneration;
         final WebSocket requestSocket = socket;
-        if (requestSocket == null || !"master".equals(role) || leavingRoom) return;
+        if (requestGeneration != socketGeneration || requestSocket == null
+                || !"master".equals(role) || leavingRoom) return;
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
