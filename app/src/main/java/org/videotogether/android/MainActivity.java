@@ -1807,7 +1807,7 @@ public class MainActivity extends Activity {
         }
         boolean remoteSourceChanged = !remoteUrl.equals(currentPlayerUrl);
         boolean mediaChanged = remoteSourceChanged;
-        if (remoteSourceChanged) {
+        if (remoteSourceChanged && !currentPlayerUrl.isEmpty()) {
             long nowElapsedMs = android.os.SystemClock.elapsedRealtime();
             boolean confirmed = memberMediaSourceGate.shouldApply(
                     remoteUrl, currentPlayerUrl, nowElapsedMs);
@@ -1823,8 +1823,11 @@ public class MainActivity extends Activity {
                         + " previous=" + safeDiagnosticUrl(currentPlayerUrl));
             }
         } else {
+            // The first room snapshot must load immediately; there is no old
+            // media item to protect from a transient DOM/video-element URL.
             memberMediaSourceGate.reset();
         }
+        boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
         // Do not ask the host for an HLS playlist until the candidate source has
         // been confirmed. The current URL still gets requested after reconnect.
         if ((!remoteSourceChanged || mediaChanged)
@@ -1873,16 +1876,21 @@ public class MainActivity extends Activity {
         boolean memberBehind = signedDriftMs < -2500;
         // Always apply the initial host position when a new item is loaded.
         // For an existing item, wait until playback is ready before correcting.
-        if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY
-                && (memberAhead || memberBehind))) {
-            player.seekTo(Math.max(0, target));
+        // While a different source is only a candidate, its timestamp and
+        // transport state belong to that candidate, not the currently loaded
+        // item. Do not seek, pause, play or change speed on the old video.
+        if (!mediaChangePending) {
+            if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY
+                    && (memberAhead || memberBehind))) {
+                player.seekTo(Math.max(0, target));
+            }
+            float speed = (float) data.optDouble("playbackRate", 1.0);
+            if (speed >= 0.25f && speed <= 4.0f
+                    && Math.abs(player.getPlaybackParameters().speed - speed) > 0.02f) {
+                player.setPlaybackSpeed(speed);
+            }
+            if (paused) player.pause(); else player.play();
         }
-        float speed = (float) data.optDouble("playbackRate", 1.0);
-        if (speed >= 0.25f && speed <= 4.0f
-                && Math.abs(player.getPlaybackParameters().speed - speed) > 0.02f) {
-            player.setPlaybackSpeed(speed);
-        }
-        if (paused) player.pause(); else player.play();
         String syncMessage = "已同步房间：" + roomName + "（成员）";
         status.setText(syncMessage);
         if (fullscreenSyncInfo != null) {
