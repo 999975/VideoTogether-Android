@@ -2453,6 +2453,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(roomHeartbeat);
         handler.removeCallbacks(memberHeartbeat);
         handler.removeCallbacks(networkSpeedUpdater);
+        handler.removeCallbacks(cacheDiagnosticsUpdater);
         if (connectivityManager != null && networkCallback != null) {
             try {
                 connectivityManager.unregisterNetworkCallback(networkCallback);
