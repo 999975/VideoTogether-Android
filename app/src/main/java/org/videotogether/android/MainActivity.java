@@ -1838,7 +1838,16 @@ public class MainActivity extends Activity {
     private void applyRemoteState(JSONObject data, int messageGeneration) {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
         String remoteM3u8 = data.optString("m3u8Url", "");
-        String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
+        String rawRemoteUrl = data.optString("url", "");
+        String remoteUrl = remoteM3u8.isEmpty() ? rawRemoteUrl : remoteM3u8;
+        if (remoteM3u8.isEmpty() && isM3u8Url(getCurrentPlayerUrl())
+                && isGenericPlayPageUrl(rawRemoteUrl)) {
+            logRoomSyncDiagnostic("room_media_snapshot_ignored role=member"
+                    + " reason=non_media_play_fallback url="
+                    + safeDiagnosticUrl(rawRemoteUrl)
+                    + " current=" + safeDiagnosticUrl(getCurrentPlayerUrl()));
+            return;
+        }
         if (remoteUrl.isEmpty()) return;
         // Compare against the actual player item, not the text field: the
         // field may contain a saved URL even though no media is prepared yet.
@@ -2397,6 +2406,25 @@ public class MainActivity extends Activity {
             return result.toString();
         } catch (Exception ignored) {
             return "unavailable";
+        }
+    }
+
+    private String getCurrentPlayerUrl() {
+        if (player.getCurrentMediaItem() != null
+                && player.getCurrentMediaItem().localConfiguration != null) {
+            return player.getCurrentMediaItem().localConfiguration.uri.toString();
+        }
+        return "";
+    }
+
+    private boolean isGenericPlayPageUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        try {
+            String path = Uri.parse(url).getPath();
+            return path != null && ("/play".equalsIgnoreCase(path)
+                    || "/play/".equalsIgnoreCase(path));
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
