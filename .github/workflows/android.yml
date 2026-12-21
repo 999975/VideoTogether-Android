@@ -40,3 +40,5 @@ jobs:
           name: VideoTogether-Android-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+# Rebuild after moving the fullscreen room sync indicator to the right.
