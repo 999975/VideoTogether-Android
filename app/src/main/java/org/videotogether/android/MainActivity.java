@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
                 }
                 long hits = cacheHitBytes.get();
                 cacheInfo.setText(String.format(java.util.Locale.US,
-                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
+                        "磁盘缓存：%.1f / 200 MB  ·  累计命中：%.1f MB\n缓存资源：%d  ·  媒体资源：%d  ·  缓存块：%d",
                         occupied / 1048576.0, hits / 1048576.0,
                         cachedResources, mediaResources, cachedSpans));
             }
