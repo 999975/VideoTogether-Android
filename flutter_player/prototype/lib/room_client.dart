@@ -227,7 +227,7 @@ class VideoTogetherRoomClient {
       'sendLocalTimestamp': now,
       'userId': _userId,
       'isLoadding': false,
-      'currentUrl': '',
+      'currentUrl': _videoUrl,
     });
   }
 
