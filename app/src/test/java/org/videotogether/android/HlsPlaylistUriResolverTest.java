@@ -79,16 +79,16 @@ public class HlsPlaylistUriResolverTest {
     }
 
     @Test public void resolvesQueryOnlyAndFragmentOnlyPlaylistLines() {
-        String input = "?token=abc\\n#fragment\\n";
-        String expected = "https://cdn.example.net/live/channel/index.m3u8?token=abc\\n"
-                + "https://cdn.example.net/live/channel/index.m3u8?token=old#fragment\\n";
+        String input = "?token=abc\n#fragment\n";
+        String expected = "https://cdn.example.net/live/channel/index.m3u8?token=abc\n"
+                + "https://cdn.example.net/live/channel/index.m3u8?token=old#fragment\n";
         String baseWithQuery = "https://cdn.example.net/live/channel/index.m3u8?token=old";
         assertEquals(expected, HlsPlaylistUriResolver.resolvePlaylistUris(input, baseWithQuery));
     }
 
     @Test public void resolvesProtocolRelativePlaylistLines() {
-        assertEquals("https://media.example.org/segment.ts\\n",
-                HlsPlaylistUriResolver.resolvePlaylistUris("//media.example.org/segment.ts\\n", CDN));
+        assertEquals("https://media.example.org/segment.ts\n",
+                HlsPlaylistUriResolver.resolvePlaylistUris("//media.example.org/segment.ts\n", CDN));
     }
 
     @Test public void acceptsWhitespaceAndCaseInUriAttributeName() {
