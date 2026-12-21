@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     // Keep default-network handover decisions in a pure Java state helper.
     private final PlaybackNetworkState playbackNetworkState = new PlaybackNetworkState();
     private volatile String relayEndpoint = "", relayToken = "";
-    private TextView status, roomInfo, networkSpeed, fullscreenNetworkSpeed, playbackInfo;
+    private TextView status, roomInfo, fullscreenNetworkSpeed, playbackInfo;
     private int videoWidth = 0, videoHeight = 0, videoBitrate = -1;
     private float videoFrameRate = -1f;
     private final AtomicLong networkBytesWindow = new AtomicLong();
@@ -114,7 +114,6 @@ public class MainActivity extends Activity {
                     ? String.format(java.util.Locale.US, "%.2f MB/s", bytesPerSecond / (1024 * 1024))
                     : String.format(java.util.Locale.US, "%.0f KB/s", bytesPerSecond / 1024.0);
             String display = "实时网速  ↓ " + value;
-            if (networkSpeed != null) networkSpeed.setText(display);
             if (fullscreenNetworkSpeed != null) fullscreenNetworkSpeed.setText(display);
             handler.postDelayed(this, 1000);
         }
@@ -441,12 +440,6 @@ public class MainActivity extends Activity {
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
-        networkSpeed = new TextView(this);
-        networkSpeed.setText("实时网速  ↓ 0 KB/s");
-        networkSpeed.setTextSize(13);
-        networkSpeed.setTextColor(Color.rgb(99, 112, 132));
-        networkSpeed.setPadding(dp(4), dp(8), dp(4), dp(4));
-        controls.addView(networkSpeed, new LinearLayout.LayoutParams(-1, -2));
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
