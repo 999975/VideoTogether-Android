@@ -1791,11 +1791,17 @@ public class MainActivity extends Activity {
                     data.optDouble("playbackRate", 1.0)));
         }
         long target = (long) (roomPosition * 1000);
-        long driftMs = Math.abs(player.getCurrentPosition() - target);
+        long signedDriftMs = player.getCurrentPosition() - target;
+        // Correct a member that runs ahead more promptly than one that trails:
+        // a persistent lead is otherwise allowed to remain below the symmetric
+        // 2.5-second threshold indefinitely. Keep the larger lag threshold to
+        // avoid unnecessary seeks during normal network and buffering jitter.
+        boolean memberAhead = signedDriftMs > 800;
+        boolean memberBehind = signedDriftMs < -2500;
         // Always apply the initial host position when a new item is loaded.
-        // For an existing item, wait until playback is ready and tolerate
-        // small timing differences to avoid repeated seeks on each heartbeat.
-        if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY && driftMs > 2500)) {
+        // For an existing item, wait until playback is ready before correcting.
+        if (mediaChanged || (player.getPlaybackState() == Player.STATE_READY
+                && (memberAhead || memberBehind))) {
             player.seekTo(Math.max(0, target));
         }
         float speed = (float) data.optDouble("playbackRate", 1.0);
