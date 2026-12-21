@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -43,6 +44,7 @@ import java.io.File;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -70,6 +72,7 @@ public class MainActivity extends Activity {
     private PlayerView playerView;
     private LinearLayout root, controls;
     private ScrollView controlsScroll;
+    private final IdentityHashMap<View, UiStyleSnapshot> originalUiStyles = new IdentityHashMap<>();
     private boolean fullscreen = false;
     private EditText urlInput, roomInput, passwordInput, relayUrlInput, relayTokenInput;
     private Button retryButton;
@@ -213,6 +216,7 @@ public class MainActivity extends Activity {
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        captureOriginalUiStyles(root);
         setContentView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
@@ -316,6 +320,102 @@ public class MainActivity extends Activity {
         button.setBackground(roundedUi(background, Color.TRANSPARENT, 11));
     }
 
+
+    private static final class UiStyleSnapshot {
+        android.graphics.drawable.Drawable.ConstantState background;
+        ColorStateList textColors;
+        ColorStateList hintColors;
+        ColorStateList backgroundTint;
+        float textSizePx;
+        int paddingLeft, paddingTop, paddingRight, paddingBottom;
+        int gravity;
+        int minHeight;
+        boolean allCaps;
+        android.graphics.Typeface typeface;
+        int topMargin, bottomMargin, leftMargin, rightMargin;
+    }
+
+    private void captureOriginalUiStyles(View view) {
+        UiStyleSnapshot state = new UiStyleSnapshot();
+        android.graphics.drawable.Drawable bg = view.getBackground();
+        state.background = bg == null ? null : bg.getConstantState();
+        state.paddingLeft = view.getPaddingLeft();
+        state.paddingTop = view.getPaddingTop();
+        state.paddingRight = view.getPaddingRight();
+        state.paddingBottom = view.getPaddingBottom();
+        if (view instanceof TextView) {
+            TextView text = (TextView) view;
+            state.textColors = text.getTextColors();
+            state.textSizePx = text.getTextSize();
+            state.gravity = text.getGravity();
+            state.typeface = text.getTypeface();
+            if (text instanceof EditText) state.hintColors = text.getHintTextColors();
+            if (text instanceof Button) {
+                state.allCaps = ((Button) text).isAllCaps();
+                state.minHeight = ((Button) text).getMinimumHeight();
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 21) state.backgroundTint = view.getBackgroundTintList();
+        ViewGroup.LayoutParams raw = view.getLayoutParams();
+        if (raw instanceof LinearLayout.LayoutParams) {
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
+            state.topMargin = lp.topMargin;
+            state.bottomMargin = lp.bottomMargin;
+            state.leftMargin = lp.leftMargin;
+            state.rightMargin = lp.rightMargin;
+        }
+        originalUiStyles.put(view, state);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) captureOriginalUiStyles(group.getChildAt(i));
+        }
+    }
+
+    private void restoreOriginalUiStyles(View view) {
+        UiStyleSnapshot state = originalUiStyles.get(view);
+        if (state != null) {
+            android.graphics.drawable.Drawable bg = state.background == null ? null
+                    : state.background.newDrawable(getResources()).mutate();
+            view.setBackground(bg);
+            view.setPadding(state.paddingLeft, state.paddingTop, state.paddingRight, state.paddingBottom);
+            if (view instanceof TextView) {
+                TextView text = (TextView) view;
+                if (state.textColors != null) text.setTextColor(state.textColors);
+                text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, state.textSizePx);
+                text.setGravity(state.gravity);
+                text.setTypeface(state.typeface);
+                if (text instanceof EditText && state.hintColors != null)
+                    ((EditText) text).setHintTextColor(state.hintColors);
+                if (text instanceof Button) {
+                    ((Button) text).setAllCaps(state.allCaps);
+                    ((Button) text).setMinHeight(state.minHeight);
+                }
+            }
+            if (android.os.Build.VERSION.SDK_INT >= 21) view.setBackgroundTintList(state.backgroundTint);
+            ViewGroup.LayoutParams raw = view.getLayoutParams();
+            if (raw instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) raw;
+                lp.topMargin = state.topMargin;
+                lp.bottomMargin = state.bottomMargin;
+                lp.leftMargin = state.leftMargin;
+                lp.rightMargin = state.rightMargin;
+                view.setLayoutParams(lp);
+            }
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) restoreOriginalUiStyles(group.getChildAt(i));
+        }
+    }
+
+    private void restoreRun150LandscapeUi() {
+        root.setPadding(0, 0, 0, 0);
+        root.setBackgroundColor(Color.WHITE);
+        controls.setPadding(0, 0, 0, 0);
+        controls.setBackground(null);
+        restoreOriginalUiStyles(controls);
+    }
+
     private void applyLandscapeUi() {
         root.setPadding(0, 0, 0, 0);
         root.setBackgroundColor(Color.WHITE);
@@ -387,7 +487,7 @@ public class MainActivity extends Activity {
         controlsScroll.setVisibility(View.VISIBLE);
         int orientation = getResources().getConfiguration().orientation;
         if (orientation == Configuration.ORIENTATION_LANDSCAPE) {
-            applyLandscapeUi();
+            restoreRun150LandscapeUi();
             root.setOrientation(LinearLayout.HORIZONTAL);
             int screenWidthDp = getResources().getConfiguration().screenWidthDp;
             int panelWidth = Math.min(dp(340), Math.max(dp(240), dp(screenWidthDp / 3)));
