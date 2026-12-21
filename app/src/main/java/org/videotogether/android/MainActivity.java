@@ -345,7 +345,6 @@ public class MainActivity extends Activity {
                     field.setHintTextColor(Color.rgb(137, 147, 163));
                 } else {
                     field.setBackgroundResource(android.R.drawable.edit_text);
-                    field.setPadding(dp(4), dp(2), dp(4), dp(2));
                 }
             } else if (child instanceof Button) {
                 Button button = (Button) child;
@@ -362,6 +361,8 @@ public class MainActivity extends Activity {
                 } else {
                     button.setBackgroundResource(android.R.drawable.btn_default);
                     button.setTextColor(Color.BLACK);
+                    button.setAllCaps(true);
+                    button.setMinHeight(0);
                 }
             } else if (child instanceof TextView) {
                 TextView label = (TextView) child;
@@ -384,6 +385,10 @@ public class MainActivity extends Activity {
                     label.setBackgroundColor(Color.TRANSPARENT);
                     label.setTextColor(Color.BLACK);
                     label.setPadding(0, 0, 0, 0);
+                    label.setTypeface(null, android.graphics.Typeface.NORMAL);
+                    if (label == status) label.setTextSize(13);
+                    else if (label == roomInfo) label.setTextSize(14);
+                    else if (i == 0) label.setTextSize(22);
                 }
             } else if (child instanceof LinearLayout) {
                 LinearLayout row = (LinearLayout) child;
@@ -403,6 +408,8 @@ public class MainActivity extends Activity {
                         } else {
                             button.setBackgroundResource(android.R.drawable.btn_default);
                             button.setTextColor(Color.BLACK);
+                            button.setAllCaps(true);
+                            button.setMinHeight(0);
                         }
                     }
                 }
