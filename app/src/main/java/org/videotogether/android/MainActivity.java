@@ -2160,7 +2160,9 @@ public class MainActivity extends Activity {
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
-                    try (Response response = http.newCall(request).execute()) {
+                    try (Response response = http.newBuilder()
+                            .callTimeout(20, TimeUnit.SECONDS)
+                            .build().newCall(request).execute()) {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
@@ -2211,7 +2213,9 @@ public class MainActivity extends Activity {
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
-                    try (Response response = http.newCall(request).execute()) {
+                    try (Response response = http.newBuilder()
+                            .callTimeout(20, TimeUnit.SECONDS)
+                            .build().newCall(request).execute()) {
                         if (!response.isSuccessful() || response.body() == null) {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
