@@ -1681,6 +1681,9 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     status.setText("房间已建立：" + roomName + "（房主）");
+                    // A newly joined member should receive the host's current
+                    // media immediately, rather than waiting for the next heartbeat.
+                    if ("/room/join".equals(method)) sendRoomState(messageGeneration);
                 }
             });
         } catch (Exception ignored) { }
@@ -1744,8 +1747,12 @@ public class MainActivity extends Activity {
 
     private void applyRemoteState(JSONObject data, int messageGeneration) {
         if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
+        // The canonical media identity is the exact URL loaded by the host.
+        // m3u8Url is auxiliary HLS relay metadata and must never override url,
+        // otherwise a stale/rewritten playlist field can switch members to another episode.
+        String remoteUrl = data.optString("url", "");
+        if (remoteUrl.isEmpty()) remoteUrl = data.optString("m3u8Url", "");
         String remoteM3u8 = data.optString("m3u8Url", "");
-        String remoteUrl = remoteM3u8.isEmpty() ? data.optString("url", "") : remoteM3u8;
         if (remoteUrl.isEmpty()) return;
         if (isM3u8Url(remoteUrl) && !remoteUrl.equals(lastRequestedM3u8Url)) {
             lastRequestedM3u8Url = remoteUrl;
