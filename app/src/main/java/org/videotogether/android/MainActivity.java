@@ -1896,7 +1896,8 @@ public class MainActivity extends Activity {
         boolean memberBehind = signedDriftMs < -1000;
         int syncPlayerState = player.getPlaybackState();
         boolean positionSeekExpected = mediaChanged
-                || (syncPlayerState == Player.STATE_READY && (memberAhead || memberBehind));
+                || (!mediaChangePending && syncPlayerState == Player.STATE_READY
+                && (memberAhead || memberBehind));
         if (mediaChanged || memberAhead || memberBehind) {
             android.util.Log.i("VT_ROOM_SYNC", "room_position_sync role=member media="
                     + safeDiagnosticUrl(remoteUrl)
