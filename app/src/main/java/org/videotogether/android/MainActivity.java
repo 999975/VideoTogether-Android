@@ -1286,7 +1286,7 @@ public class MainActivity extends Activity {
                         .append(",language=").append(format.language == null ? "" : format.language);
             }
         }
-        android.util.Log.i("VT_HLS_DIAG", "selected_tracks role="
+        logHlsDiagnostic("selected_tracks role="
                 + (role == null || role.isEmpty() ? "standalone" : role)
                 + " media=" + safeDiagnosticUrl(player != null && player.getCurrentMediaItem() != null
                         && player.getCurrentMediaItem().localConfiguration != null
