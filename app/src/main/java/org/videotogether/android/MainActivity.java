@@ -1520,7 +1520,9 @@ public class MainActivity extends Activity {
                 if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
-                if (!requestedUrl.isEmpty() && !content.isEmpty()) cacheM3u8Content(requestedUrl, content);
+                if (!requestedUrl.isEmpty() && !content.isEmpty()
+                        && !cacheM3u8ContentForGeneration(
+                                requestedUrl, content, messageGeneration, "member")) return;
                 if (messageGeneration != socketGeneration || leavingRoom) return;
                 CountDownLatch waiting = pendingPlaylistRequests.get(requestedUrl);
                 if (waiting != null) waiting.countDown();
@@ -1884,6 +1886,19 @@ public class MainActivity extends Activity {
         return m3u8ContentCache.get(url);
     }
 
+    // Atomically validate the room generation and publish a playlist snapshot.
+    // Reconnect/room-exit cache clearing uses the same monitor, so stale async
+    // fetches cannot repopulate the cache after a newer session has cleared it.
+    private synchronized boolean cacheM3u8ContentForGeneration(
+            String url, String content, int requestGeneration, String expectedRole) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role)) {
+            return false;
+        }
+        cacheM3u8Content(url, content);
+        return true;
+    }
+
     private synchronized void cacheM3u8Content(String url, String content) {
         long now = android.os.SystemClock.elapsedRealtime();
         // Drop abandoned playlist entries so changing live-playlist URLs cannot
@@ -1978,7 +1993,8 @@ public class MainActivity extends Activity {
                 // result after leaving, reconnecting, or joining another room.
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
-                cacheM3u8Content(m3u8Url, content);
+                if (!cacheM3u8ContentForGeneration(
+                        m3u8Url, content, requestGeneration, "master")) return;
                 JSONObject data = new JSONObject();
                 data.put("m3u8Url", m3u8Url);
                 data.put("content", content);
@@ -2026,7 +2042,8 @@ public class MainActivity extends Activity {
                 if (resolved == null) throw new IllegalStateException("播放列表中没有对应分片");
                 if (requestGeneration != socketGeneration || socket != requestSocket
                         || leavingRoom || !"master".equals(role)) return;
-                cacheM3u8Content(m3u8Url, content);
+                if (!cacheM3u8ContentForGeneration(
+                        m3u8Url, content, requestGeneration, "master")) return;
                 realUrlCache.put(origin, resolved);
                 JSONObject data = new JSONObject();
                 data.put("origin", origin);
