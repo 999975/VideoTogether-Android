@@ -326,10 +326,18 @@ public class MainActivity extends Activity {
     // fullscreen path and landscape layout are deliberately left untouched.
     private void stylePortraitControls(boolean enabled) {
         if (controls == null) return;
-        int horizontal = enabled ? dp(16) : 0;
-        int vertical = enabled ? dp(14) : 0;
-        controls.setPadding(horizontal, vertical, horizontal, vertical);
-        controls.setBackgroundColor(enabled ? Color.rgb(246, 248, 252) : Color.WHITE);
+        final int ink = Color.rgb(28, 39, 57);
+        final int muted = Color.rgb(99, 112, 132);
+        final int line = Color.rgb(225, 231, 240);
+        final int blue = Color.rgb(38, 103, 224);
+        controls.setPadding(enabled ? dp(18) : 0, enabled ? dp(18) : 0,
+                enabled ? dp(18) : 0, enabled ? dp(22) : 0);
+        controls.setBackgroundColor(enabled ? Color.rgb(244, 247, 252) : Color.WHITE);
+        if (controlsScroll != null) {
+            controlsScroll.setBackgroundColor(enabled ? Color.rgb(244, 247, 252) : Color.WHITE);
+            controlsScroll.setClipToPadding(false);
+        }
+
         for (int i = 0; i < controls.getChildCount(); i++) {
             View child = controls.getChildAt(i);
             if (child instanceof EditText) {
@@ -337,48 +345,67 @@ public class MainActivity extends Activity {
                 if (enabled) {
                     GradientDrawable bg = new GradientDrawable();
                     bg.setColor(Color.WHITE);
-                    bg.setCornerRadius(dp(12));
-                    bg.setStroke(dp(1), Color.rgb(220, 226, 235));
+                    bg.setCornerRadius(dp(14));
+                    bg.setStroke(dp(1), line);
                     field.setBackground(bg);
-                    field.setPadding(dp(14), dp(11), dp(14), dp(11));
-                    field.setTextColor(Color.rgb(35, 43, 56));
-                    field.setHintTextColor(Color.rgb(137, 147, 163));
+                    field.setPadding(dp(15), dp(13), dp(15), dp(13));
+                    field.setTextColor(ink);
+                    field.setHintTextColor(Color.rgb(148, 158, 174));
+                    field.setTextSize(15);
+                    field.setMinHeight(dp(50));
+                    field.setElevation(dp(1));
                 } else {
                     field.setBackgroundResource(android.R.drawable.edit_text);
+                    field.setTextSize(18);
+                    field.setMinHeight(0);
+                    field.setElevation(0);
                 }
             } else if (child instanceof Button) {
                 Button button = (Button) child;
                 if (enabled) {
                     boolean primary = "播放视频（自动预缓存）".contentEquals(button.getText());
-                    GradientDrawable bg = new GradientDrawable();
-                    bg.setColor(primary ? Color.rgb(39, 104, 220) : Color.WHITE);
-                    bg.setCornerRadius(dp(12));
-                    if (!primary) bg.setStroke(dp(1), Color.rgb(218, 225, 236));
+                    GradientDrawable bg = new GradientDrawable(
+                            primary ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.TOP_BOTTOM,
+                            primary ? new int[]{Color.rgb(43, 119, 239), Color.rgb(35, 91, 207)}
+                                    : new int[]{Color.WHITE, Color.rgb(250, 251, 254)});
+                    bg.setCornerRadius(dp(14));
+                    if (!primary) bg.setStroke(dp(1), line);
                     button.setBackground(bg);
-                    button.setTextColor(primary ? Color.WHITE : Color.rgb(48, 61, 80));
+                    button.setTextColor(primary ? Color.WHITE : ink);
+                    button.setTextSize(15);
+                    button.setTypeface(null, android.graphics.Typeface.BOLD);
                     button.setAllCaps(false);
-                    button.setMinHeight(dp(46));
+                    button.setMinHeight(dp(primary ? 52 : 48));
+                    button.setPadding(dp(14), dp(10), dp(14), dp(10));
+                    button.setElevation(primary ? dp(3) : dp(1));
                 } else {
                     button.setBackgroundResource(android.R.drawable.btn_default);
                     button.setTextColor(Color.BLACK);
+                    button.setTextSize(14);
+                    button.setTypeface(null, android.graphics.Typeface.NORMAL);
                     button.setAllCaps(true);
                     button.setMinHeight(0);
+                    button.setElevation(0);
                 }
             } else if (child instanceof TextView) {
                 TextView label = (TextView) child;
                 if (enabled) {
-                    label.setTextColor(Color.rgb(67, 79, 98));
                     if (label == status || label == roomInfo) {
                         GradientDrawable bg = new GradientDrawable();
                         bg.setColor(Color.WHITE);
-                        bg.setCornerRadius(dp(10));
-                        bg.setStroke(dp(1), Color.rgb(230, 234, 241));
+                        bg.setCornerRadius(dp(13));
+                        bg.setStroke(dp(1), line);
                         label.setBackground(bg);
-                        label.setPadding(dp(12), dp(10), dp(12), dp(10));
+                        label.setTextColor(muted);
+                        label.setTextSize(label == roomInfo ? 14 : 13);
+                        label.setPadding(dp(14), dp(13), dp(14), dp(13));
+                        label.setLineSpacing(dp(2), 1f);
                     } else if (i == 0) {
-                        label.setTextColor(Color.rgb(27, 39, 58));
-                        label.setTextSize(23);
-                        label.setPadding(0, dp(4), 0, dp(16));
+                        label.setBackgroundColor(Color.TRANSPARENT);
+                        label.setTextColor(ink);
+                        label.setTextSize(25);
+                        label.setGravity(Gravity.CENTER_VERTICAL);
+                        label.setPadding(0, dp(2), 0, dp(18));
                         label.setTypeface(null, android.graphics.Typeface.BOLD);
                     }
                 } else {
@@ -386,9 +413,8 @@ public class MainActivity extends Activity {
                     label.setTextColor(Color.BLACK);
                     label.setPadding(0, 0, 0, 0);
                     label.setTypeface(null, android.graphics.Typeface.NORMAL);
-                    if (label == status) label.setTextSize(13);
-                    else if (label == roomInfo) label.setTextSize(14);
-                    else if (i == 0) label.setTextSize(22);
+                    label.setTextSize(label == status ? 13 : (label == roomInfo ? 14 : 22));
+                    label.setLineSpacing(0, 1f);
                 }
             } else if (child instanceof LinearLayout) {
                 LinearLayout row = (LinearLayout) child;
@@ -399,29 +425,40 @@ public class MainActivity extends Activity {
                         if (enabled) {
                             GradientDrawable bg = new GradientDrawable();
                             bg.setColor(Color.WHITE);
-                            bg.setCornerRadius(dp(11));
-                            bg.setStroke(dp(1), Color.rgb(218, 225, 236));
+                            bg.setCornerRadius(dp(13));
+                            bg.setStroke(dp(1), line);
                             button.setBackground(bg);
-                            button.setTextColor(Color.rgb(48, 61, 80));
+                            button.setTextColor(ink);
+                            button.setTextSize(14);
+                            button.setTypeface(null, android.graphics.Typeface.BOLD);
                             button.setAllCaps(false);
-                            button.setMinHeight(dp(44));
+                            button.setMinHeight(dp(48));
+                            button.setPadding(dp(5), dp(9), dp(5), dp(9));
+                            button.setElevation(dp(1));
+                            LinearLayout.LayoutParams itemParams =
+                                    (LinearLayout.LayoutParams) button.getLayoutParams();
+                            itemParams.setMargins(dp(3), 0, dp(3), 0);
+                            button.setLayoutParams(itemParams);
                         } else {
                             button.setBackgroundResource(android.R.drawable.btn_default);
                             button.setTextColor(Color.BLACK);
+                            button.setTextSize(14);
+                            button.setTypeface(null, android.graphics.Typeface.NORMAL);
                             button.setAllCaps(true);
                             button.setMinHeight(0);
+                            button.setPadding(dp(4), dp(2), dp(4), dp(2));
+                            button.setElevation(0);
+                            LinearLayout.LayoutParams itemParams =
+                                    (LinearLayout.LayoutParams) button.getLayoutParams();
+                            itemParams.setMargins(0, 0, 0, 0);
+                            button.setLayoutParams(itemParams);
                         }
                     }
                 }
             }
-            if (enabled && child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+            if (child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                lp.bottomMargin = dp(9);
-                if (child == controls.getChildAt(0)) lp.bottomMargin = dp(12);
-                child.setLayoutParams(lp);
-            } else if (!enabled && child.getLayoutParams() instanceof LinearLayout.LayoutParams) {
-                LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
-                lp.bottomMargin = 0;
+                lp.bottomMargin = enabled ? dp(i == 0 ? 10 : 11) : 0;
                 child.setLayoutParams(lp);
             }
         }
