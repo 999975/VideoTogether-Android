@@ -1862,7 +1862,7 @@ public class MainActivity extends Activity {
     // Live HLS playlists change frequently. Use a short cache window so
     // members do not repeatedly receive stale live-playlist snapshots.
     // elapsedRealtime is monotonic and is unaffected by wall-clock changes.
-    private String getFreshM3u8Content(String url) {
+    private synchronized String getFreshM3u8Content(String url) {
         Long fetchedAt = m3u8FetchedAt.get(url);
         if (fetchedAt == null
                 || android.os.SystemClock.elapsedRealtime() - fetchedAt > 1000) {
