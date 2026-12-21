@@ -1319,6 +1319,9 @@ public class MainActivity extends Activity {
 
     private void connectSocketInternal() {
         final int generation = ++socketGeneration;
+        // A new socket must obtain a playlist snapshot from the new room
+        // connection. Do not let a brief cache hit reuse the prior session.
+        clearM3u8ContentCache();
         // Wake playlist loads waiting on the previous socket immediately.
         // Their generation check will reject the stale result instead of
         // holding Media3's loading thread until the 12-second timeout.
@@ -1753,6 +1756,9 @@ public class MainActivity extends Activity {
             if ("member".equals(role) && isM3u8Url(url)) {
                 if (leavingRoom) throw new IOException("房间已退出，取消 HLS 播放列表请求");
                 String content = getFreshM3u8Content(url);
+                if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
+                    throw new IOException("房间连接已更新，取消旧的 HLS 播放列表请求");
+                }
                 if (content == null || content.isEmpty()) {
                     CountDownLatch latch = new CountDownLatch(1);
                     CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
@@ -1772,6 +1778,9 @@ public class MainActivity extends Activity {
                         throw new IOException("房间已切换，取消旧的 HLS 播放列表请求");
                     }
                     content = getFreshM3u8Content(url);
+                }
+                if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
+                    throw new IOException("房间连接已更新，拒绝使用旧的 HLS 播放列表");
                 }
                 if (content == null || content.isEmpty()) throw new IOException("房主未返回 HLS 播放列表");
                 byte[] bytes = content.getBytes(java.nio.charset.StandardCharsets.UTF_8);
@@ -1843,6 +1852,11 @@ public class MainActivity extends Activity {
         }
 
         @Override public void close() throws IOException { delegate.close(); }
+    }
+
+    private synchronized void clearM3u8ContentCache() {
+        m3u8ContentCache.clear();
+        m3u8FetchedAt.clear();
     }
 
     // Live HLS playlists change frequently. Use a short cache window so
