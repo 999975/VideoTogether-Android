@@ -79,8 +79,8 @@ public class HlsPlaylistUriResolverTest {
     }
 
     @Test public void resolvesQueryOnlyPlaylistLineAndPreservesBasePath() {
-        String input = "?token=abc\\n";
-        String expected = "https://cdn.example.net/live/channel/index.m3u8?token=abc\\n";
+        String input = "?token=abc\n";
+        String expected = "https://cdn.example.net/live/channel/index.m3u8?token=abc\n";
         String baseWithQuery = "https://cdn.example.net/live/channel/index.m3u8?token=old";
         assertEquals(expected, HlsPlaylistUriResolver.resolvePlaylistUris(input, baseWithQuery));
     }
