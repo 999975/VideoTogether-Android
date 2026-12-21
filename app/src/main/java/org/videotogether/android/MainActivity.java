@@ -220,8 +220,12 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         touchLockButton = new Button(this);
-        touchLockButton.setText("锁定触控");
+        touchLockButton.setText("🔒");
+        touchLockButton.setTextSize(22);
         touchLockButton.setAllCaps(false);
+        touchLockButton.setMinWidth(dp(48));
+        touchLockButton.setMinHeight(dp(48));
+        touchLockButton.setPadding(dp(8), dp(4), dp(8), dp(4));
         FrameLayout.LayoutParams lockParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -229,7 +233,16 @@ public class MainActivity extends Activity {
         lockParams.setMargins(dp(8), dp(8), dp(8), dp(8));
         playerContainer.addView(touchLockButton, lockParams);
         touchLockButton.setVisibility(View.GONE);
-        touchLockButton.setOnClickListener(v -> setTouchLocked(!touchLocked));
+        touchLockButton.setOnClickListener(v -> {
+            if (touchLocked) {
+                setTouchLocked(false);
+            } else {
+                setTouchLocked(true);
+            }
+        });
+        playerView.setOnClickListener(v -> {
+            if (touchLocked) showTouchLockButtonTemporarily();
+        });
 
         status = new TextView(this);
         status.setText("预缓存上限 512 MB。支持直接视频链接；房间同步正在连接时显示状态。");
@@ -298,18 +311,40 @@ public class MainActivity extends Activity {
         updateTouchLockButtonVisibility();
     }
 
+    private final Runnable hideTouchLockButton = () -> {
+        if (touchLocked && touchLockButton != null) touchLockButton.setVisibility(View.GONE);
+    };
+
     private void setTouchLocked(boolean locked) {
         touchLocked = locked;
+        handler.removeCallbacks(hideTouchLockButton);
         if (playerView != null) playerView.setUseController(!locked);
         if (touchLockButton != null) {
-            touchLockButton.setText(locked ? "已锁定 · 点击解锁" : "锁定触控");
-            touchLockButton.setContentDescription(locked ? "解锁视频触控" : "锁定视频触控");
+            touchLockButton.setText(locked ? "🔒" : "🔓");
+            touchLockButton.setContentDescription(locked ? "已锁定，点击解锁" : "锁定视频触控");
+            if (locked) {
+                touchLockButton.setVisibility(View.VISIBLE);
+                handler.postDelayed(hideTouchLockButton, 2500);
+            } else {
+                touchLockButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
+            }
         }
+    }
+
+    private void showTouchLockButtonTemporarily() {
+        if (!touchLocked || touchLockButton == null) return;
+        handler.removeCallbacks(hideTouchLockButton);
+        touchLockButton.setVisibility(View.VISIBLE);
+        handler.postDelayed(hideTouchLockButton, 2500);
     }
 
     private void updateTouchLockButtonVisibility() {
         if (touchLockButton != null) {
-            touchLockButton.setVisibility(fullscreen ? View.VISIBLE : View.GONE);
+            if (!fullscreen) {
+                touchLockButton.setVisibility(View.GONE);
+            } else if (!touchLocked) {
+                touchLockButton.setVisibility(View.VISIBLE);
+            }
         }
     }
 
