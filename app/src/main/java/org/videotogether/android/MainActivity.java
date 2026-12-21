@@ -1309,6 +1309,13 @@ public class MainActivity extends Activity {
         // Invalidate callbacks first, then switch role and publish the new session.
         socketGeneration++;
         clearRoomRelayState();
+        // A newly created/joined room must not inherit clock calibration or
+        // a pending four-timestamp sample from the previous room session.
+        serverClockSynced = false;
+        serverClockAnchorServerSeconds = 0;
+        serverClockAnchorElapsedMs = 0;
+        lastRoomUpdateSendLocalTimestamp = 0;
+        lastRoomUpdateSendElapsedMs = 0;
         memberRoomUrl = "";
         role = newRole;
         leavingRoom = false;
