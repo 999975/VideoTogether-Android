@@ -464,16 +464,18 @@ public class MainActivity extends Activity {
     private void setVideoResizeMode(int mode) {
         videoResizeMode = Math.max(0, Math.min(3, mode));
         getPreferences(MODE_PRIVATE).edit().putInt("video_resize_mode", videoResizeMode).apply();
-        if (videoViewport != null) {
-            videoViewport.setFixedRatioEnabled(videoResizeMode == 1);
-        }
+        applyVideoResizeMode(fullscreen ? videoResizeMode : 0);
+        updateFullscreenAspectButtonLabel();
+    }
+
+    private void applyVideoResizeMode(int mode) {
+        if (videoViewport != null) videoViewport.setFixedRatioEnabled(mode == 1);
         if (playerView != null) {
             int resize = AspectRatioFrameLayout.RESIZE_MODE_FIT;
-            if (videoResizeMode == 2) resize = AspectRatioFrameLayout.RESIZE_MODE_FILL;
-            else if (videoResizeMode == 3) resize = AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
+            if (mode == 2) resize = AspectRatioFrameLayout.RESIZE_MODE_FILL;
+            else if (mode == 3) resize = AspectRatioFrameLayout.RESIZE_MODE_ZOOM;
             playerView.setResizeMode(resize);
         }
-        updateFullscreenAspectButtonLabel();
     }
 
     private void updateFullscreenAspectButtonLabel() {
@@ -526,6 +528,7 @@ public class MainActivity extends Activity {
             stylePortraitControls(false);
             root.setOrientation(LinearLayout.VERTICAL);
             controlsScroll.setVisibility(View.GONE);
+            applyVideoResizeMode(videoResizeMode);
             updateTouchLockButtonVisibility();
             root.addView(playerContainer, new LinearLayout.LayoutParams(-1, -1));
             return;
@@ -550,7 +553,9 @@ public class MainActivity extends Activity {
         }
         stylePortraitControls(orientation != Configuration.ORIENTATION_LANDSCAPE);
         playerView.setBackgroundColor(Color.BLACK);
-        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
+        // Outside fullscreen, keep the original video fit regardless of the
+        // last landscape-only selection. The saved choice is restored next time.
+        applyVideoResizeMode(0);
         updateTouchLockButtonVisibility();
         updateFullscreenAspectButtonVisibility();
     }
@@ -715,6 +720,7 @@ public class MainActivity extends Activity {
                 touchLockButton.setVisibility(fullscreen && playerControllerVisible ? View.VISIBLE : View.GONE);
             }
         }
+        updateFullscreenAspectButtonVisibility();
     }
 
     private void showTouchLockButtonTemporarily() {
@@ -929,7 +935,8 @@ public class MainActivity extends Activity {
         playerView.setPlayer(player);
         // Restore the user's saved display mode without changing playback.
         videoResizeMode = getPreferences(MODE_PRIVATE).getInt("video_resize_mode", 0);
-        setVideoResizeMode(videoResizeMode);
+        applyVideoResizeMode(fullscreen ? videoResizeMode : 0);
+        updateFullscreenAspectButtonLabel();
         playerView.setShutterBackgroundColor(Color.BLACK);
         playerView.setKeepContentOnPlayerReset(true);
         playerView.setUseController(true);
