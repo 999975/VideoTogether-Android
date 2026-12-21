@@ -130,6 +130,7 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean applyingRemote = false;
     private final ConcurrentHashMap<String, String> m3u8ContentCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, String> m3u8BaseUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> m3u8FetchedAt = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
@@ -2017,6 +2018,7 @@ public class MainActivity extends Activity {
 
     private synchronized void clearM3u8ContentCache() {
         m3u8ContentCache.clear();
+        m3u8BaseUrlCache.clear();
         m3u8FetchedAt.clear();
     }
 
@@ -2028,6 +2030,7 @@ public class MainActivity extends Activity {
         if (fetchedAt == null
                 || android.os.SystemClock.elapsedRealtime() - fetchedAt > 1000) {
             m3u8ContentCache.remove(url);
+            m3u8BaseUrlCache.remove(url);
             m3u8FetchedAt.remove(url);
             return null;
         }
@@ -2051,13 +2054,14 @@ public class MainActivity extends Activity {
     // This closes the gap between validating/caching an async result and
     // sending it: a room switch cannot invalidate the generation in between.
     private synchronized boolean cacheM3u8ContentAndSendForGeneration(
-            String url, String content, int requestGeneration, String expectedRole,
+            String url, String content, String effectiveUrl, int requestGeneration, String expectedRole,
             WebSocket expectedSocket, String message) {
         if (requestGeneration != socketGeneration || leavingRoom
                 || !expectedRole.equals(role) || socket != expectedSocket) {
             return false;
         }
         cacheM3u8Content(url, content);
+        m3u8BaseUrlCache.put(url, effectiveUrl == null || effectiveUrl.isEmpty() ? url : effectiveUrl);
         return expectedSocket.send(message);
     }
 
@@ -2081,6 +2085,7 @@ public class MainActivity extends Activity {
                 String staleUrl = entry.getKey();
                 m3u8FetchedAt.remove(staleUrl, entry.getValue());
                 m3u8ContentCache.remove(staleUrl);
+                m3u8BaseUrlCache.remove(staleUrl);
             }
         }
         // Keep a hard upper bound even if a source rotates playlist URLs rapidly.
@@ -2096,8 +2101,10 @@ public class MainActivity extends Activity {
             if (oldestUrl == null) break;
             m3u8FetchedAt.remove(oldestUrl, oldestAt);
             m3u8ContentCache.remove(oldestUrl);
+            m3u8BaseUrlCache.remove(oldestUrl);
         }
         m3u8ContentCache.put(url, content);
+        if (!m3u8BaseUrlCache.containsKey(url)) m3u8BaseUrlCache.put(url, url);
         m3u8FetchedAt.put(url, now);
     }
 
@@ -2170,6 +2177,7 @@ public class MainActivity extends Activity {
         Thread relayWorker = new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
+                String effectivePlaylistUrl = m3u8BaseUrlCache.getOrDefault(m3u8Url, m3u8Url);
                 if (content == null) {
                     Request request = new Request.Builder().url(m3u8Url)
                             .header("User-Agent", "VideoTogether-Android/1.0").build();
@@ -2182,6 +2190,7 @@ public class MainActivity extends Activity {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
                         content = readPlaylistBody(response.body());
+                        effectivePlaylistUrl = response.request().url().toString();
                     } finally {
                         unregisterRelayCall(relayCall);
                     }
@@ -2197,7 +2206,7 @@ public class MainActivity extends Activity {
                 message.put("method", "m3u8_resp");
                 message.put("data", data);
                 if (!cacheM3u8ContentAndSendForGeneration(
-                        m3u8Url, content, requestGeneration, "master",
+                        m3u8Url, content, effectivePlaylistUrl, requestGeneration, "master",
                         requestSocket, message.toString())) return;
             } catch (Exception e) {
                 if (requestGeneration == socketGeneration && socket == requestSocket
@@ -2237,6 +2246,7 @@ public class MainActivity extends Activity {
             boolean permitHeld = false;
             try {
                 String content = getFreshM3u8Content(m3u8Url);
+                String effectivePlaylistUrl = m3u8BaseUrlCache.getOrDefault(m3u8Url, m3u8Url);
                 if (content == null) {
                     CountDownLatch playlistFetch = activePlaylistFetches.get(m3u8Url);
                     if (playlistFetch != null) {
@@ -2244,6 +2254,7 @@ public class MainActivity extends Activity {
                         if (requestGeneration != socketGeneration || socket != requestSocket
                                 || leavingRoom || !"master".equals(role)) return;
                         content = getFreshM3u8Content(m3u8Url);
+                        effectivePlaylistUrl = m3u8BaseUrlCache.getOrDefault(m3u8Url, m3u8Url);
                     }
                 }
                 if (content == null) {
@@ -2266,6 +2277,7 @@ public class MainActivity extends Activity {
                             throw new IllegalStateException("HTTP " + response.code());
                         }
                         content = readPlaylistBody(response.body());
+                        effectivePlaylistUrl = response.request().url().toString();
                     } finally {
                         unregisterRelayCall(relayCall);
                     }
@@ -2276,7 +2288,7 @@ public class MainActivity extends Activity {
                     String line = raw.trim();
                     if (line.isEmpty() || line.startsWith("#")) continue;
                     if (current++ == index) {
-                        resolved = URI.create(m3u8Url).resolve(line).toString();
+                        resolved = URI.create(effectivePlaylistUrl).resolve(line).toString();
                         break;
                     }
                 }
