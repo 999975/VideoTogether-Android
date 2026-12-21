@@ -229,9 +229,9 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams lockParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM | Gravity.END);
-        // Align the lock icon with the playback controller area at the bottom-right.
-        lockParams.setMargins(dp(8), dp(8), dp(12), dp(52));
+                Gravity.CENTER_VERTICAL | Gravity.START);
+        // Place the lock icon at the vertical center of the player's left edge.
+        lockParams.setMargins(dp(8), 0, 0, 0);
         playerContainer.addView(touchLockButton, lockParams);
         touchLockButton.setVisibility(View.GONE);
         touchLockButton.setOnClickListener(v -> {
