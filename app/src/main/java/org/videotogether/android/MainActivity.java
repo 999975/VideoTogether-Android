@@ -1843,6 +1843,12 @@ public class MainActivity extends Activity {
             memberMediaSourceGate.reset();
         }
         boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
+        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member remote="
+                + safeDiagnosticUrl(remoteUrl)
+                + " current=" + safeDiagnosticUrl(currentPlayerUrl)
+                + " pending=" + mediaChangePending
+                + " candidate=" + safeDiagnosticUrl(memberMediaSourceGate.getCandidateUrl())
+                + " confirmations=" + memberMediaSourceGate.getConsecutiveUpdates());
         // Do not ask the host for an HLS playlist until the candidate source has
         // been confirmed. The current URL still gets requested after reconnect.
         if ((!remoteSourceChanged || mediaChanged)
