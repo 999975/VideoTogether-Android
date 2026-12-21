@@ -171,6 +171,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Keep the display awake while this Activity is in the foreground.
+        // Android automatically restores the user's normal screen timeout when the app is not visible.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Keep the Activity window and its content at the full available size.
         // Use white for the app background; keep the video surface itself black.
         getWindow().setBackgroundDrawableResource(android.R.color.white);
