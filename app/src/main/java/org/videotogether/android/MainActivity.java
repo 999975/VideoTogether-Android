@@ -2446,8 +2446,7 @@ public class MainActivity extends Activity {
                 }
                 int current = 0;
                 String resolved = null;
-                for (String raw : content.split("\\r?\
-")) {
+                for (String raw : content.split("\\r?\\n")) {
                     String line = raw.trim();
                     if (line.isEmpty() || line.startsWith("#")) continue;
                     if (current++ == index) {
