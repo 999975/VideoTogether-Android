@@ -275,7 +275,7 @@ public class MainActivity extends Activity {
         if (!lastUrl.isEmpty()) urlInput.setText(lastUrl);
 
         Button play = new Button(this);
-        play.setText("播放视频（自动预缓存）");
+        play.setText("播放视频");
         controls.addView(play, new LinearLayout.LayoutParams(-1, -2));
         retryButton = new Button(this);
         retryButton.setText("重新加载视频");
@@ -460,7 +460,7 @@ public class MainActivity extends Activity {
         });
 
         status = new TextView(this);
-        status.setText("预缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
+        status.setText("播放缓存上限 200 MB。支持直接视频链接；房间同步正在连接时显示状态。");
         status.setTextSize(13);
         controls.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
@@ -742,7 +742,7 @@ public class MainActivity extends Activity {
             } else if (child instanceof Button) {
                 Button button = (Button) child;
                 if (enabled) {
-                    boolean primary = "播放视频（自动预缓存）".contentEquals(button.getText());
+                    boolean primary = "播放视频".contentEquals(button.getText());
                     GradientDrawable bg = new GradientDrawable(
                             primary ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.TOP_BOTTOM,
                             primary ? new int[]{Color.rgb(43, 119, 239), Color.rgb(35, 91, 207)}
