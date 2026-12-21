@@ -1760,10 +1760,10 @@ public class MainActivity extends Activity {
                     throw new IOException("房间连接已更新，取消旧的 HLS 播放列表请求");
                 }
                 if (content == null || content.isEmpty()) {
-                    CountDownLatch latch = new CountDownLatch(1);
-                    CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
-                    CountDownLatch waitFor = existing == null ? latch : existing;
-                    if (existing == null) sendMessage("m3u8_req", jsonData("m3u8Url", url));
+                    CountDownLatch waitFor = registerPlaylistRequestForGeneration(url, requestGeneration);
+                    if (waitFor == null) {
+                        throw new IOException("房间连接已更新，取消旧的 HLS 播放列表请求");
+                    }
                     try {
                         if (!waitFor.await(12, java.util.concurrent.TimeUnit.SECONDS)) {
                             throw new IOException("等待房主转发 HLS 播放列表超时");
@@ -1862,6 +1862,21 @@ public class MainActivity extends Activity {
         realUrlCache.clear();
         for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
         pendingPlaylistRequests.clear();
+    }
+
+    private synchronized CountDownLatch registerPlaylistRequestForGeneration(
+            String url, int requestGeneration) {
+        if (requestGeneration != socketGeneration || leavingRoom || !"member".equals(role)) {
+            return null;
+        }
+        CountDownLatch latch = new CountDownLatch(1);
+        CountDownLatch existing = pendingPlaylistRequests.putIfAbsent(url, latch);
+        if (existing != null) return existing;
+        // Send while holding the same monitor used by reconnect/exit cleanup.
+        // A reconnect either happens before registration (rejected) or after
+        // registration (and immediately wakes this latch during cleanup).
+        sendMessage("m3u8_req", jsonData("m3u8Url", url));
+        return latch;
     }
 
     private synchronized boolean cacheRealUrlForGeneration(
