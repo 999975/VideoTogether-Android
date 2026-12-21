@@ -475,6 +475,11 @@ public class MainActivity extends Activity {
     // places controls in a compact side panel and gives the player the rest.
     private void applyResponsiveLayout() {
         if (root == null || controlsScroll == null || playerView == null) return;
+        // Android's native FIT mode: preserve the source aspect ratio and show
+        // black letterbox/pillarbox bars instead of stretching or cropping.
+        playerView.setBackgroundColor(Color.BLACK);
+        playerView.setShutterBackgroundColor(Color.BLACK);
+        playerView.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);
         root.removeAllViews();
 
         if (fullscreen) {
