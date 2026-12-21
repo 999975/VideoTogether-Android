@@ -1319,20 +1319,7 @@ public class MainActivity extends Activity {
 
     private void connectSocketInternal() {
         final int generation = ++socketGeneration;
-        // A new socket must obtain a playlist snapshot from the new room
-        // connection. Do not let a brief cache hit reuse the prior session.
-        clearM3u8ContentCache();
-        // Force the next room snapshot to request the current live playlist
-        // again; the previous socket's request marker is no longer valid.
-        lastRequestedM3u8Url = "";
-        // Segment URL mappings may contain expiring signed URLs. A new socket
-        // session must resolve them again instead of reusing stale mappings.
-        realUrlCache.clear();
-        // Wake playlist loads waiting on the previous socket immediately.
-        // Their generation check will reject the stale result instead of
-        // holding Media3's loading thread until the 12-second timeout.
-        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
-        pendingPlaylistRequests.clear();
+        clearRelayStateForNewConnection();
         WebSocket previous = socket;
         socket = null;
         if (previous != null) previous.cancel();
@@ -1520,12 +1507,10 @@ public class MainActivity extends Activity {
                 if (messageGeneration != socketGeneration || leavingRoom || !"member".equals(role)) return;
                 String requestedUrl = relayData.optString("m3u8Url", "");
                 String content = relayData.optString("content", "");
-                if (!requestedUrl.isEmpty() && !content.isEmpty()
-                        && !cacheM3u8ContentForGeneration(
-                                requestedUrl, content, messageGeneration, "member")) return;
-                if (messageGeneration != socketGeneration || leavingRoom) return;
-                CountDownLatch waiting = pendingPlaylistRequests.get(requestedUrl);
-                if (waiting != null) waiting.countDown();
+                if (!requestedUrl.isEmpty() && !content.isEmpty()) {
+                    cacheM3u8ContentAndWakeForGeneration(
+                            requestedUrl, content, messageGeneration, "member");
+                }
                 return;
             }
             if ("url_resp".equals(method) && relayData != null) {
@@ -1865,6 +1850,28 @@ public class MainActivity extends Activity {
         }
 
         @Override public void close() throws IOException { delegate.close(); }
+    }
+
+    private synchronized void clearRelayStateForNewConnection() {
+        // Keep cache invalidation and waiter cancellation atomic with response
+        // publication, so an old response cannot wake a new session's waiter.
+        clearM3u8ContentCache();
+        lastRequestedM3u8Url = "";
+        realUrlCache.clear();
+        for (CountDownLatch pending : pendingPlaylistRequests.values()) pending.countDown();
+        pendingPlaylistRequests.clear();
+    }
+
+    private synchronized boolean cacheM3u8ContentAndWakeForGeneration(
+            String url, String content, int requestGeneration, String expectedRole) {
+        if (requestGeneration != socketGeneration || leavingRoom
+                || !expectedRole.equals(role)) {
+            return false;
+        }
+        cacheM3u8Content(url, content);
+        CountDownLatch waiting = pendingPlaylistRequests.get(url);
+        if (waiting != null) waiting.countDown();
+        return true;
     }
 
     private synchronized void clearM3u8ContentCache() {
