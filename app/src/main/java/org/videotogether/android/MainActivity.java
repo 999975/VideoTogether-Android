@@ -1736,9 +1736,33 @@ public class MainActivity extends Activity {
         return m3u8ContentCache.get(url);
     }
 
-    private void cacheM3u8Content(String url, String content) {
+    private synchronized void cacheM3u8Content(String url, String content) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        // Drop abandoned playlist entries so changing live-playlist URLs cannot
+        // grow the in-memory relay cache for the lifetime of a room.
+        for (Map.Entry<String, Long> entry : m3u8FetchedAt.entrySet()) {
+            if (now - entry.getValue() > 10000L) {
+                String staleUrl = entry.getKey();
+                m3u8FetchedAt.remove(staleUrl, entry.getValue());
+                m3u8ContentCache.remove(staleUrl);
+            }
+        }
+        // Keep a hard upper bound even if a source rotates playlist URLs rapidly.
+        while (m3u8FetchedAt.size() >= 32 && !m3u8FetchedAt.containsKey(url)) {
+            String oldestUrl = null;
+            long oldestAt = Long.MAX_VALUE;
+            for (Map.Entry<String, Long> entry : m3u8FetchedAt.entrySet()) {
+                if (entry.getValue() < oldestAt) {
+                    oldestAt = entry.getValue();
+                    oldestUrl = entry.getKey();
+                }
+            }
+            if (oldestUrl == null) break;
+            m3u8FetchedAt.remove(oldestUrl, oldestAt);
+            m3u8ContentCache.remove(oldestUrl);
+        }
         m3u8ContentCache.put(url, content);
-        m3u8FetchedAt.put(url, android.os.SystemClock.elapsedRealtime());
+        m3u8FetchedAt.put(url, now);
     }
 
     private boolean isM3u8Url(String url) {
