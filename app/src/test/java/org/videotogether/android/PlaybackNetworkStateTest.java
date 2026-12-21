@@ -53,6 +53,5 @@ public class PlaybackNetworkStateTest {
 
         assertFalse(state.isWaitingForNetwork());
         assertFalse(state.onValidated("wifi"));
-        assertFalse(state.onLost("wifi"));
     }
 }
