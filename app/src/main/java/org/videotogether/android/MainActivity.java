@@ -1318,8 +1318,7 @@ public class MainActivity extends Activity {
     }
 
     private void connectSocketInternal() {
-        final int generation = ++socketGeneration;
-        clearRelayStateForNewConnection();
+        final int generation = beginSocketGeneration();
         WebSocket previous = socket;
         socket = null;
         if (previous != null) previous.cancel();
@@ -1852,6 +1851,14 @@ public class MainActivity extends Activity {
         }
 
         @Override public void close() throws IOException { delegate.close(); }
+    }
+
+    // Advance the connection generation and invalidate old relay state under
+    // the same monitor used by playlist-request registration/publication.
+    private synchronized int beginSocketGeneration() {
+        int generation = ++socketGeneration;
+        clearRelayStateForNewConnection();
+        return generation;
     }
 
     private synchronized void clearRelayStateForNewConnection() {
