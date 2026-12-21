@@ -2173,8 +2173,8 @@ public class MainActivity extends Activity {
         String[] lines = content.split("(?<=\\n)", -1);
         for (String rawLine : lines) {
             int lineEnd = rawLine.length();
-            while (lineEnd > 0 && (rawLine.charAt(lineEnd - 1) == '\\n'
-                    || rawLine.charAt(lineEnd - 1) == '\\r')) lineEnd--;
+            while (lineEnd > 0 && (rawLine.charAt(lineEnd - 1) == '\n'
+                    || rawLine.charAt(lineEnd - 1) == '\r')) lineEnd--;
             String line = rawLine.substring(0, lineEnd);
             int start = 0;
             while (start < line.length() && Character.isWhitespace(line.charAt(start))) start++;
