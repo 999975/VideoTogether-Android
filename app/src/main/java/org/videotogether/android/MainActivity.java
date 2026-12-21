@@ -1137,17 +1137,27 @@ public class MainActivity extends Activity {
                     final boolean resumePlayback = player.getPlayWhenReady();
                     final int attempt = ++playbackRetryAttempts;
                     if (playbackRetryTask != null) handler.removeCallbacks(playbackRetryTask);
-                    playbackRetryTask = () -> {
-                        playbackRetryTask = null;
-                        if (player == null || player.getCurrentMediaItem() == null) return;
-                        status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
-                        // Live HLS has a moving playback window; do not seek it
-                        // to an old absolute position after a reconnect.
-                        if (!player.isCurrentMediaItemLive()) {
-                            player.seekTo(resumePosition);
+                    playbackRetryTask = new Runnable() {
+                        @Override public void run() {
+                            // A scheduled retry must not race ahead of Android's
+                            // network-loss callback. Wait without consuming another
+                            // attempt; onAvailable() can accelerate this same task.
+                            if (networkWasLost) {
+                                status.setText("网络尚未恢复，等待连接后继续自动重试…");
+                                handler.postDelayed(this, 2000L);
+                                return;
+                            }
+                            playbackRetryTask = null;
+                            if (player == null || player.getCurrentMediaItem() == null) return;
+                            status.setText("网络波动，正在自动恢复播放（第 " + attempt + "/2 次）…");
+                            // Live HLS has a moving playback window; do not seek it
+                            // to an old absolute position after a reconnect.
+                            if (!player.isCurrentMediaItemLive()) {
+                                player.seekTo(resumePosition);
+                            }
+                            player.prepare();
+                            if (resumePlayback) player.play(); else player.pause();
                         }
-                        player.prepare();
-                        if (resumePlayback) player.play(); else player.pause();
                     };
                     handler.postDelayed(playbackRetryTask, attempt * 2000L);
                 } else {
