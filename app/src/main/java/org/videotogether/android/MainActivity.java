@@ -1034,6 +1034,9 @@ public class MainActivity extends Activity {
                         @Override public void onCachedBytesRead(long cacheSizeBytes, long cachedBytesRead) {
                             if (cachedBytesRead > 0) cacheHitBytes.addAndGet(cachedBytesRead);
                         }
+                        @Override public void onCacheIgnored(int reason) {
+                            android.util.Log.d("VideoTogether", "Cache bypassed, reason=" + reason);
+                        }
                     });
             // Never serve HLS playlists from the byte cache: live playlists must be
             // refreshed, while media segments and ordinary files remain cacheable.
