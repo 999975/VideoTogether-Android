@@ -1168,6 +1168,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onTracksChanged(Tracks tracks) {
                 updateVideoTrackInfo(tracks);
+                logSelectedTrackDiagnostics(tracks);
             }
             @Override public void onVideoSizeChanged(androidx.media3.common.VideoSize videoSize) {
                 if (videoSize.width > 0 && videoSize.height > 0) {
@@ -1253,6 +1254,34 @@ public class MainActivity extends Activity {
             cause = cause.getCause();
         }
         return false;
+    }
+
+    // Record selected adaptive tracks so room members can be compared without
+    // exposing signed media URLs or request tokens.
+    private void logSelectedTrackDiagnostics(Tracks tracks) {
+        if (tracks == null) return;
+        StringBuilder details = new StringBuilder();
+        for (Tracks.Group group : tracks.getGroups()) {
+            int type = group.getType();
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSelected(i)) continue;
+                Format format = group.getTrackFormat(i);
+                if (details.length() > 0) details.append(" | ");
+                details.append("type=").append(type)
+                        .append(",id=").append(format.id == null ? "" : format.id)
+                        .append(",mime=").append(format.sampleMimeType == null ? "" : format.sampleMimeType)
+                        .append(",codecs=").append(format.codecs == null ? "" : format.codecs)
+                        .append(",size=").append(format.width).append("x").append(format.height)
+                        .append(",bitrate=").append(format.averageBitrate > 0
+                                ? format.averageBitrate : format.peakBitrate)
+                        .append(",fps=").append(format.frameRate)
+                        .append(",language=").append(format.language == null ? "" : format.language);
+            }
+        }
+        android.util.Log.i("VT_HLS_DIAG", "selected_tracks role="
+                + (roomMaster ? "master" : "member")
+                + " media=" + safeDiagnosticUrl(getCurrentPlayerUrl())
+                + " tracks=" + (details.length() == 0 ? "none" : details.toString()));
     }
 
     private void updateVideoTrackInfo(Tracks tracks) {
