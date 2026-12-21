@@ -1843,8 +1843,10 @@ public class MainActivity extends Activity {
             memberMediaSourceGate.reset();
         }
         boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
-        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member remote="
-                + safeDiagnosticUrl(remoteUrl)
+        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member url_field="
+                + safeDiagnosticUrl(data.optString("url", ""))
+                + " m3u8_field=" + safeDiagnosticUrl(data.optString("m3u8Url", ""))
+                + " selected_remote=" + safeDiagnosticUrl(remoteUrl)
                 + " current=" + safeDiagnosticUrl(currentPlayerUrl)
                 + " pending=" + mediaChangePending
                 + " candidate=" + safeDiagnosticUrl(memberMediaSourceGate.getCandidateUrl())
