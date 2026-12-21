@@ -1491,7 +1491,7 @@ public class MainActivity extends Activity {
                     handler.removeCallbacks(roomHeartbeat);
                     handler.removeCallbacks(memberHeartbeat);
                     if ("master".equals(role)) {
-                        handler.postDelayed(roomHeartbeat, 2000);
+                        handler.postDelayed(roomHeartbeat, 1000);
                     }
                     status.setText("已连接 VideoTogether 房间服务。");
                 });
@@ -1743,7 +1743,7 @@ public class MainActivity extends Activity {
                     if ("/room/join".equals(method)) {
                         handler.removeCallbacks(memberHeartbeat);
                         sendMemberStatus(messageGeneration);
-                        handler.postDelayed(memberHeartbeat, 5000);
+                        handler.postDelayed(memberHeartbeat, 1000);
                     }
                 } else {
                     status.setText("房间已建立：" + roomName + "（房主）");
