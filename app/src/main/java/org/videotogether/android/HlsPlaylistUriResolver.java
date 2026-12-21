@@ -11,6 +11,27 @@ final class HlsPlaylistUriResolver {
 
     private HlsPlaylistUriResolver() {}
 
+    // java.net.URI.resolve drops the final path segment for query-only references
+    // on some Android/JDK implementations. RFC 3986 requires retaining that path.
+    private static String resolveReference(URI base, String value) {
+        URI reference = URI.create(value);
+        String rawPath = reference.getRawPath();
+        if (!reference.isAbsolute() && reference.getRawAuthority() == null
+                && (rawPath == null || rawPath.isEmpty())
+                && (reference.getRawQuery() != null || reference.getRawFragment() != null)) {
+            StringBuilder resolved = new StringBuilder();
+            if (base.getScheme() != null) resolved.append(base.getScheme()).append(':');
+            if (base.getRawAuthority() != null) resolved.append("//").append(base.getRawAuthority());
+            if (base.getRawPath() != null) resolved.append(base.getRawPath());
+            String query = reference.getRawQuery() != null
+                    ? reference.getRawQuery() : base.getRawQuery();
+            if (query != null) resolved.append('?').append(query);
+            if (reference.getRawFragment() != null) resolved.append('#').append(reference.getRawFragment());
+            return URI.create(resolved.toString()).toString();
+        }
+        return base.resolve(reference).toString();
+    }
+
     static String resolveUriAttributes(String content, String baseUrl) {
         if (content == null || content.isEmpty() || baseUrl == null || baseUrl.isEmpty()) return content;
         Matcher matcher = URI_ATTRIBUTE_PATTERN.matcher(content);
@@ -25,7 +46,7 @@ final class HlsPlaylistUriResolver {
             String value = matcher.group(2);
             String resolved = value;
             try {
-                resolved = base.resolve(URI.create(value)).toString();
+                resolved = resolveReference(base, value);
             } catch (IllegalArgumentException ignored) {
                 // Keep malformed or non-standard URI attribute values unchanged.
             }
@@ -58,7 +79,7 @@ final class HlsPlaylistUriResolver {
             String value = line.substring(start, end);
             if (!value.isEmpty() && !value.startsWith("#")) {
                 try {
-                    value = base.resolve(URI.create(value)).toString();
+                    value = resolveReference(base, value);
                     line = line.substring(0, start) + value + line.substring(end);
                 } catch (IllegalArgumentException ignored) {
                     // Preserve malformed URI lines; Media3 will report the source error.
