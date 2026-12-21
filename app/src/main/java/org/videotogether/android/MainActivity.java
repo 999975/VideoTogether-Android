@@ -374,11 +374,7 @@ public class MainActivity extends Activity {
         roomOverlayBackground.setCornerRadius(dp(12));
         fullscreenRoomInfo.setBackground(roomOverlayBackground);
         fullscreenRoomInfo.setClickable(false);
-        FrameLayout.LayoutParams roomOverlayParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.START);
-        roomOverlayParams.setMargins(dp(14), dp(14), 0, 0);
-        playerContainer.addView(fullscreenRoomInfo, roomOverlayParams);
+        // Room/member details are stacked above the sync confirmation on the right.
         fullscreenRoomInfo.setVisibility(View.GONE);
 
         fullscreenSyncInfo = new TextView(this);
@@ -391,13 +387,26 @@ public class MainActivity extends Activity {
         syncOverlayBackground.setCornerRadius(dp(12));
         fullscreenSyncInfo.setBackground(syncOverlayBackground);
         fullscreenSyncInfo.setClickable(false);
-        FrameLayout.LayoutParams syncOverlayParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER_VERTICAL | Gravity.END);
-        // Keep the sync confirmation vertically centered at the right edge.
-        syncOverlayParams.setMargins(0, 0, dp(14), 0);
-        playerContainer.addView(fullscreenSyncInfo, syncOverlayParams);
         fullscreenSyncInfo.setVisibility(View.GONE);
+
+        LinearLayout fullscreenRoomStatusStack = new LinearLayout(this);
+        fullscreenRoomStatusStack.setOrientation(LinearLayout.VERTICAL);
+        fullscreenRoomStatusStack.setGravity(Gravity.END);
+        fullscreenRoomStatusStack.addView(fullscreenRoomInfo,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams syncStackParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        syncStackParams.topMargin = dp(8);
+        fullscreenRoomStatusStack.addView(fullscreenSyncInfo, syncStackParams);
+        FrameLayout.LayoutParams roomStatusStackParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL | Gravity.END);
+        roomStatusStackParams.setMargins(0, 0, dp(14), 0);
+        playerContainer.addView(fullscreenRoomStatusStack, roomStatusStackParams);
 
         playbackInfo = new TextView(this);
         playbackInfo.setText("分辨率 --  ·  码率 --  ·  帧率 --");
