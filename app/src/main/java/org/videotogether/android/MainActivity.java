@@ -1388,11 +1388,26 @@ public class MainActivity extends Activity {
     private void scheduleRoomReconnect() {
         if (leavingRoom || role.isEmpty() || isFinishing()) return;
         if (reconnectTask != null) handler.removeCallbacks(reconnectTask);
+        // A delayed reconnect belongs only to the connection generation that
+        // scheduled it. If the user creates/joins another room before the
+        // delay expires, the old task must not open an extra socket for it.
+        final int scheduledGeneration = socketGeneration;
+        final String scheduledRole = role;
+        final String scheduledRoomName = roomName;
+        final String scheduledPassword = roomPassword;
         int exponent = Math.min(reconnectAttempts, 5);
         long delayMs = Math.min(30000L, 1000L * (1L << exponent));
         reconnectAttempts++;
         status.setText("房间连接中断，" + (delayMs / 1000) + " 秒后自动重连（第 " + reconnectAttempts + " 次）…");
-        reconnectTask = this::connectSocketInternal;
+        reconnectTask = () -> {
+            if (scheduledGeneration != socketGeneration || leavingRoom
+                    || !scheduledRole.equals(role)
+                    || !scheduledRoomName.equals(roomName)
+                    || !scheduledPassword.equals(roomPassword)
+                    || isFinishing()) return;
+            reconnectTask = null;
+            connectSocketInternal();
+        };
         handler.postDelayed(reconnectTask, delayMs);
     }
 
