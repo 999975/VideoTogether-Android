@@ -59,6 +59,7 @@ import java.net.URI;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -132,6 +133,8 @@ public class MainActivity extends Activity {
     private final ConcurrentHashMap<String, Long> m3u8FetchedAt = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, String> realUrlCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CountDownLatch> pendingPlaylistRequests = new ConcurrentHashMap<>();
+    // Bound concurrent host-side HLS playlist fetches to avoid one thread per request.
+    private final Semaphore relayFetchPermits = new Semaphore(4);
     private String lastRequestedM3u8Url = "";
     // Server Unix time anchored to Android's monotonic clock at calibration.
     private volatile double serverClockAnchorServerSeconds = 0;
@@ -2143,6 +2146,14 @@ public class MainActivity extends Activity {
         final WebSocket requestSocket = socket;
         if (requestGeneration != socketGeneration || requestSocket == null
                 || !"master".equals(role) || leavingRoom) return;
+        if (!relayFetchPermits.tryAcquire()) {
+            runOnUiThread(() -> {
+                if (requestGeneration == socketGeneration && !leavingRoom) {
+                    status.setText("HLS 中继请求较多，请稍后重试。");
+                }
+            });
+            return;
+        }
         new Thread(() -> {
             try {
                 String content = getFreshM3u8Content(m3u8Url);
@@ -2174,6 +2185,8 @@ public class MainActivity extends Activity {
                         && !leavingRoom && "master".equals(role)) {
                     runOnUiThread(() -> status.setText("HLS 列表中继失败：" + e.getMessage()));
                 }
+            } finally {
+                relayFetchPermits.release();
             }
         }).start();
     }
@@ -2224,6 +2237,8 @@ public class MainActivity extends Activity {
                         && !leavingRoom && "master".equals(role)) {
                     runOnUiThread(() -> status.setText("HLS 分片地址中继失败：" + e.getMessage()));
                 }
+            } finally {
+                relayFetchPermits.release();
             }
         }).start();
     }
