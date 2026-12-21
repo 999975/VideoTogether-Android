@@ -246,6 +246,9 @@ public class MainActivity extends Activity {
     };
 
     private volatile String memberRoomUrl = "";
+    // An explicit room join must apply its first valid snapshot even when the
+    // player still holds media from the room that was previously left.
+    private boolean initialMemberRoomSnapshotPending = false;
     private final Runnable memberHeartbeat = new Runnable() {
         @Override public void run() {
             if (!"member".equals(role) || socket == null || leavingRoom) return;
@@ -1444,6 +1447,8 @@ public class MainActivity extends Activity {
         lastRoomUpdateSendLocalTimestamp = 0;
         lastRoomUpdateSendElapsedMs = 0;
         memberRoomUrl = "";
+        initialMemberRoomSnapshotPending = "member".equals(newRole);
+        memberMediaSourceGate.reset();
         role = newRole;
         leavingRoom = false;
     }
@@ -1822,7 +1827,13 @@ public class MainActivity extends Activity {
         }
         boolean remoteSourceChanged = !remoteUrl.equals(currentPlayerUrl);
         boolean mediaChanged = remoteSourceChanged;
-        if (remoteSourceChanged && !currentPlayerUrl.isEmpty()) {
+        boolean initialRoomSnapshot = initialMemberRoomSnapshotPending;
+        if (initialRoomSnapshot) {
+            // Explicitly joining a room starts a new media session. Do not let
+            // the previous room's still-loaded MediaItem block its first snapshot.
+            initialMemberRoomSnapshotPending = false;
+            memberMediaSourceGate.reset();
+        } else if (remoteSourceChanged && !currentPlayerUrl.isEmpty()) {
             long nowElapsedMs = android.os.SystemClock.elapsedRealtime();
             boolean confirmed = memberMediaSourceGate.shouldApply(
                     remoteUrl, currentPlayerUrl, nowElapsedMs);
@@ -1838,12 +1849,12 @@ public class MainActivity extends Activity {
                         + " previous=" + safeDiagnosticUrl(currentPlayerUrl));
             }
         } else {
-            // The first room snapshot must load immediately; there is no old
-            // media item to protect from a transient DOM/video-element URL.
+            // With no previous item, the first room snapshot is safe to apply.
             memberMediaSourceGate.reset();
         }
         boolean mediaChangePending = remoteSourceChanged && !mediaChanged;
-        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member url_field="
+        android.util.Log.i("VT_ROOM_SYNC", "room_media_sync role=member initial_snapshot="
+                + initialRoomSnapshot + " url_field="
                 + safeDiagnosticUrl(data.optString("url", ""))
                 + " m3u8_field=" + safeDiagnosticUrl(data.optString("m3u8Url", ""))
                 + " selected_remote=" + safeDiagnosticUrl(remoteUrl)
