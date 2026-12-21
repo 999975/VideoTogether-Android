@@ -5,6 +5,8 @@
         android:allowBackup="false"
         android:usesCleartextTraffic="true"
         android:label="VideoTogether Android"
+        android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
